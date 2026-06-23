@@ -1,0 +1,32 @@
+{
+  "node_id": "relay-1",
+  "role": "standalone",
+  "listen_addr": "127.0.0.1:7000",
+  "admin_addr": "127.0.0.1:7100",
+  "data_dir": "./data/relay-1",
+  "shards": 1,
+  "max_memory_bytes": 536870912,
+  "eviction_policy": "noeviction",
+  "protocol": {
+    "max_frame_bytes": 16777216,
+    "max_bulk_bytes": 8388608,
+    "max_arguments": 1024,
+    "max_pipeline_inflight": 256,
+    "max_client_output_bytes": 8388608
+  },
+  "persistence": {
+    "aof_enabled": true,
+    "aof_fsync": "everysec",
+    "snapshot_interval_seconds": 300,
+    "aof_rewrite_threshold_bytes": 67108864
+  },
+  "replication": {
+    "primary_addr": "",
+    "backlog_bytes": 67108864,
+    "heartbeat_interval_ms": 1000
+  },
+  "logging": {
+    "level": "info",
+    "format": "json"
+  }
+}
