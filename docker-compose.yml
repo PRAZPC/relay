@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  relay-1:
+    build: .
+    command: relay-server
+    ports:
+      - "7000:7000"
+      - "7100:7100"
+    volumes:
+      - relay-data-1:/data
+    environment:
+      - RELAY_NODE_ID=relay-1
+      - RELAY_ROLE=standalone
+      - RELAY_LISTEN_ADDR=0.0.0.0:7000
+      - RELAY_ADMIN_ADDR=0.0.0.0:7100
+
+volumes:
+  relay-data-1:
