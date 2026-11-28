@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: '1.22'
+
+    - name: Build
+      run: go build ./...
+
+    - name: Run tests
+      run: go test ./...
+
+    - name: Run race detector
+      run: go test -race ./...
+
+    - name: Run vet
+      run: go vet ./...
+
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20.x'
+        cache: 'pnpm'
+
+    - name: Install pnpm
+      run: npm install -g pnpm
+
+    - name: Install dependencies
+      working-directory: dashboard
+      run: pnpm install --frozen-lockfile
+
+    - name: Build
+      working-directory: dashboard
+      run: pnpm build
+
+    - name: Typecheck
+      working-directory: dashboard
+      run: pnpm typecheck
