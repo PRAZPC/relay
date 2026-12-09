@@ -15,6 +15,7 @@ const (
 	MaxBulkBytes        = 8 * 1024 * 1024  // 8 MiB
 	MaxArguments        = 1024
 	MaxPipelineInflight = 256
+	maxHeaderBytes      = 64
 )
 
 // ParseError represents a protocol parsing error.
@@ -33,7 +34,8 @@ type Frame struct {
 
 // Parser handles incremental frame parsing from a TCP connection.
 type Parser struct {
-	reader *bufio.Reader
+	reader     *bufio.Reader
+	frameBytes int
 }
 
 // NewParser creates a new protocol parser.
@@ -47,8 +49,13 @@ func NewParser(r io.Reader) *Parser {
 // Returns io.EOF if the connection is closed.
 // Returns an error for malformed frames.
 func (p *Parser) ParseNext() (Frame, error) {
+	p.frameBytes = 0
+	return p.parseNext()
+}
+
+func (p *Parser) parseNext() (Frame, error) {
 	// Read the first byte to determine frame type
-	firstByte, err := p.reader.ReadByte()
+	firstByte, err := p.readByte()
 	if err != nil {
 		return Frame{}, err
 	}
@@ -69,8 +76,53 @@ func (p *Parser) ParseNext() (Frame, error) {
 	}
 }
 
+func (p *Parser) readByte() (byte, error) {
+	if p.frameBytes >= MaxFrameBytes {
+		return 0, &ParseError{Msg: "frame exceeds maximum size"}
+	}
+	b, err := p.reader.ReadByte()
+	if err == nil {
+		p.frameBytes++
+	}
+	return b, err
+}
+
+func (p *Parser) readLine() (string, error) {
+	var line []byte
+	for {
+		part, err := p.reader.ReadSlice('\n')
+		if len(part) > maxHeaderBytes-len(line) {
+			return "", &ParseError{Msg: "protocol line exceeds maximum size"}
+		}
+		if len(part) > MaxFrameBytes-p.frameBytes {
+			return "", &ParseError{Msg: "frame exceeds maximum size"}
+		}
+		p.frameBytes += len(part)
+		line = append(line, part...)
+		if err == nil {
+			if len(line) < 2 || line[len(line)-2] != '\r' {
+				return "", &ParseError{Msg: "missing CRLF after protocol line"}
+			}
+			return string(line), nil
+		}
+		if err != bufio.ErrBufferFull {
+			return "", err
+		}
+	}
+}
+
+func (p *Parser) readBulk(length int) ([]byte, error) {
+	if length > MaxFrameBytes-p.frameBytes {
+		return nil, &ParseError{Msg: "frame exceeds maximum size"}
+	}
+	buf := make([]byte, length)
+	n, err := io.ReadFull(p.reader, buf)
+	p.frameBytes += n
+	return buf, err
+}
+
 func (p *Parser) parseSimpleString() (Frame, error) {
-	line, err := p.reader.ReadString('\n')
+	line, err := p.readLine()
 	if err != nil {
 		return Frame{}, err
 	}
@@ -82,7 +134,7 @@ func (p *Parser) parseSimpleString() (Frame, error) {
 }
 
 func (p *Parser) parseError() (Frame, error) {
-	line, err := p.reader.ReadString('\n')
+	line, err := p.readLine()
 	if err != nil {
 		return Frame{}, err
 	}
@@ -97,7 +149,7 @@ func (p *Parser) parseError() (Frame, error) {
 }
 
 func (p *Parser) parseInteger() (Frame, error) {
-	line, err := p.reader.ReadString('\n')
+	line, err := p.readLine()
 	if err != nil {
 		return Frame{}, err
 	}
@@ -109,7 +161,7 @@ func (p *Parser) parseInteger() (Frame, error) {
 	if len(line) > 0 && line[0] == ':' {
 		line = line[1:]
 	}
-	val, err := strconv.ParseInt(line, 10, 64)
+	_, err = strconv.ParseInt(line, 10, 64)
 	if err != nil {
 		return Frame{}, &ParseError{Msg: "invalid integer"}
 	}
@@ -117,7 +169,7 @@ func (p *Parser) parseInteger() (Frame, error) {
 }
 
 func (p *Parser) parseBulkString() (Frame, error) {
-	line, err := p.reader.ReadString('\n')
+	line, err := p.readLine()
 	if err != nil {
 		return Frame{}, err
 	}
@@ -145,14 +197,13 @@ func (p *Parser) parseBulkString() (Frame, error) {
 	}
 
 	// Read exactly length bytes
-	buf := make([]byte, length)
-	_, err = io.ReadFull(p.reader, buf)
+	buf, err := p.readBulk(length)
 	if err != nil {
 		return Frame{}, fmt.Errorf("reading bulk string: %w", err)
 	}
 
 	// Read trailing CRLF
-	crlf, err := p.reader.ReadString('\n')
+	crlf, err := p.readLine()
 	if err != nil {
 		return Frame{}, err
 	}
@@ -164,7 +215,7 @@ func (p *Parser) parseBulkString() (Frame, error) {
 }
 
 func (p *Parser) parseArray() (Frame, error) {
-	line, err := p.reader.ReadString('\n')
+	line, err := p.readLine()
 	if err != nil {
 		return Frame{}, err
 	}
@@ -193,7 +244,7 @@ func (p *Parser) parseArray() (Frame, error) {
 
 	array := make([]Frame, count)
 	for i := 0; i < count; i++ {
-		array[i], err = p.ParseNext()
+		array[i], err = p.parseNext()
 		if err != nil {
 			return Frame{}, err
 		}

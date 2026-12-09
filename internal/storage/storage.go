@@ -4,6 +4,7 @@ package storage
 import (
 	"errors"
 	"sync"
+	"time"
 )
 
 // ValueType represents the type of a stored value.
@@ -32,8 +33,8 @@ type Entry struct {
 
 // DB represents an in-memory database.
 type DB struct {
-	mu    sync.RWMutex
-	data  map[string]*Entry
+	mu   sync.RWMutex
+	data map[string]*Entry
 }
 
 // New creates a new in-memory database.
@@ -45,16 +46,15 @@ func New() *DB {
 
 // Get retrieves a value by key. Returns false if key doesn't exist or is expired.
 func (db *DB) Get(key string) (Value, bool, error) {
-	db.mu.RLock()
-	defer db.mu.RUnlock()
+	db.mu.Lock()
+	defer db.mu.Unlock()
 
 	entry, ok := db.data[key]
 	if !ok {
 		return Value{}, false, nil
 	}
-
-	// Check expiration
-	if entry.ExpiresAt > 0 && entry.ExpiresAt <= 0 {
+	if expired(entry, time.Now()) {
+		delete(db.data, key)
 		return Value{}, false, nil
 	}
 
@@ -74,6 +74,7 @@ func (db *DB) Set(key string, value Value) {
 		}
 	} else {
 		entry.Value = value
+		entry.ExpiresAt = 0
 		entry.Version++
 	}
 }
@@ -83,7 +84,11 @@ func (db *DB) Delete(key string) bool {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
-	if _, exists := db.data[key]; exists {
+	if entry, exists := db.data[key]; exists {
+		if expired(entry, time.Now()) {
+			delete(db.data, key)
+			return false
+		}
 		delete(db.data, key)
 		return true
 	}
@@ -92,47 +97,50 @@ func (db *DB) Delete(key string) bool {
 
 // Exists checks if a key exists (and is not expired).
 func (db *DB) Exists(key string) bool {
-	db.mu.RLock()
-	defer db.mu.RUnlock()
-
-	entry, ok := db.data[key]
-	if !ok {
-		return false
-	}
-
-	// Check expiration (using 0 as "no future expiry" for simplicity)
-	return true
+	_, exists, _ := db.Get(key)
+	return exists
 }
 
 // Type returns the type of a key.
 func (db *DB) Type(key string) string {
-	db.mu.RLock()
-	defer db.mu.RUnlock()
-
-	entry, ok := db.data[key]
-	if !ok {
+	value, exists, _ := db.Get(key)
+	if !exists {
 		return "none"
 	}
-	return entry.Value.Type.String()
+	return value.Type.String()
 }
 
 // DBSize returns the number of keys in the database.
 func (db *DB) DBSize() int {
-	db.mu.RLock()
-	defer db.mu.RUnlock()
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	db.removeExpiredLocked(time.Now())
 	return len(db.data)
 }
 
 // AllKeys returns all keys in the database (for admin API).
 func (db *DB) AllKeys() []string {
-	db.mu.RLock()
-	defer db.mu.RUnlock()
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	db.removeExpiredLocked(time.Now())
 
 	keys := make([]string, 0, len(db.data))
 	for k := range db.data {
 		keys = append(keys, k)
 	}
 	return keys
+}
+
+func expired(entry *Entry, now time.Time) bool {
+	return entry.ExpiresAt > 0 && entry.ExpiresAt <= now.UnixNano()
+}
+
+func (db *DB) removeExpiredLocked(now time.Time) {
+	for key, entry := range db.data {
+		if expired(entry, now) {
+			delete(db.data, key)
+		}
+	}
 }
 
 // ValueType.String returns the string representation of a type.
@@ -155,6 +163,6 @@ func (t ValueType) String() string {
 
 // Errors for command failures.
 var (
-	ErrWrongType = errors.New("wrong type")
+	ErrWrongType   = errors.New("wrong type")
 	ErrKeyNotFound = errors.New("key not found")
 )

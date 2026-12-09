@@ -44,6 +44,21 @@ func TestParseSimpleString(t *testing.T) {
 	}
 }
 
+func TestParseRejectsOversizedProtocolLine(t *testing.T) {
+	input := "+" + string(make([]byte, maxHeaderBytes+1)) + "\r\n"
+	p := NewParser(bytes.NewBufferString(input))
+	if _, err := p.ParseNext(); err == nil {
+		t.Fatal("ParseNext() accepted an oversized protocol line")
+	}
+}
+
+func TestParseRejectsLineWithoutCRLF(t *testing.T) {
+	p := NewParser(bytes.NewBufferString("+OK\n"))
+	if _, err := p.ParseNext(); err == nil {
+		t.Fatal("ParseNext() accepted LF without CRLF")
+	}
+}
+
 func TestParseInteger(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -106,14 +121,14 @@ func TestParseBulkString(t *testing.T) {
 			want:  []byte{},
 		},
 		{
-			name:    "null bulk string",
-			input:   "$-1\r\n",
-			want:    nil,
+			name:  "null bulk string",
+			input: "$-1\r\n",
+			want:  nil,
 		},
 		{
-			name:    "binary data",
-			input:   "$5\r\nhello\r\n",
-			want:    []byte("hello"),
+			name:  "binary data",
+			input: "$5\r\nhello\r\n",
+			want:  []byte("hello"),
 		},
 	}
 
