@@ -1,94 +1,40 @@
 # Relay
 
-**A Redis-inspired in-memory data store and lightweight message broker built from scratch.**
+**An early-stage, Redis-inspired in-memory data store and lightweight message broker.**
 
-Relay is an educational systems-engineering project exploring the internals of
-networked data stores: binary-safe TCP protocols, typed data structures,
-expiration, persistence, replication, sharding, and operational observability.
+Relay is an educational systems project exploring networked data stores: binary-safe protocols, typed data structures, expiration, persistence, replication, sharding, and observability. It is not a drop-in replacement for Redis or Kafka.
 
-> Status: In Development. See
-> [Implementation Status](docs/IMPLEMENTATION_STATUS.md) for the exact feature
-> state. Relay is not a drop-in Redis or Kafka replacement.
+> **Project status:** early prototype; not production ready. The TCP server currently accepts connections but does not yet parse requests or execute commands. Several feature packages exist, but they are not connected into a usable end-to-end database. See [Implementation Status](docs/IMPLEMENTATION_STATUS.md) and [Roadmap](docs/ROADMAP.md).
 
-## Why Relay?
+## What is in the repository
 
-The goal is to understand and implement the engineering behind a modern data
-store rather than wrap an existing database. The project prioritizes protocol
-correctness, explicit consistency guarantees, crash recovery, bounded memory,
-and reproducible failure tests.
+- RESP-inspired protocol parser and encoder, with tests and a [protocol specification](docs/protocol.md).
+- Go source for an in-memory store, typed data structures, TTL/eviction, persistence, replication, Pub/Sub, transactions, and cluster slots.
+- CLI and Go client source, plus an admin API/metrics package.
+- GitHub Actions, Dependabot, contributor documentation, and example configuration.
 
-## Implemented features
+These modules are at different levels of completeness. See the [implementation status](docs/IMPLEMENTATION_STATUS.md) before relying on a feature.
 
-- [x] Custom binary-safe TCP protocol
-- [ ] Typed key-value data structures (strings, lists, sets, hashes, sorted sets)
-- [ ] TTL and eviction
-- [ ] AOF and snapshots
-- [ ] Primary/replica replication
-- [ ] Pub/Sub and transactions
-- [ ] Hash-slot clustering
-- [ ] Next.js management console
+## Build and development
 
-## Quick start
+Requirements: Go 1.22 or later. From the repository root:
 
 ```bash
-# Install dependencies
-go mod tidy
-npm install # in dashboard/ if frontend changes
-
-# Run the server
-make run
-
-# Or with Docker
-docker-compose up
-```
-
-## Architecture
-
-```
-Clients → TCP Protocol → Command Dispatcher → Shard → Storage Engine
-                                        ↘ AOF/Snapshot → Persistence
-                                        ↘ Replication Stream → Replicas
-                                        ↘ Pub/Sub → Subscribers
-
-Admin API ←→ Observability ←→ Dashboard
-```
-
-See [Architecture](docs/architecture.md) for details.
-
-## Testing
-
-```bash
-# Run all tests
+go build ./...
 go test ./...
-
-# Run with race detector
-go test -race ./...
-
-# Run fuzz tests
-go test -fuzz=FuzzParseFrame -fuzztime=60s ./internal/protocol
 ```
 
-## Deployment
+The tests cover selected packages; they do not currently demonstrate a complete client-to-server command workflow. The server is not yet useful as a database service. See [Contributing](docs/CONTRIBUTING.md) for development guidance.
 
-```bash
-# Local single node
-docker-compose -f deploy/docker-compose.yml up
+## Project docs
 
-# With replication
-docker-compose -f deploy/docker-compose.replication.yml up
+- [Architecture](docs/ARCHITECTURE.md)
+- [Protocol](docs/protocol.md)
+- [Testing strategy](docs/TESTING.md)
+- [Implementation status](docs/IMPLEMENTATION_STATUS.md)
+- [Roadmap](docs/ROADMAP.md)
+- [Security policy](SECURITY.md)
 
-# Three node cluster
-docker-compose -f deploy/docker-compose.cluster.yml up
-```
+## Security and support
 
-## Limitations
-
-- Protocol is RESP-inspired, not Redis-compatible
-- Replication is asynchronous (may lose recent writes on primary failure)
-- Manual failover only (no automated consensus)
-- Pub/sub is ephemeral (not a durable message log)
-- Cross-shard transactions not supported
-
-## Roadmap
-
-See [ROADMAP.md](docs/ROADMAP.md) for the planned development timeline.
+Do not expose this prototype to untrusted networks or use it to store important data. Authentication and TLS are not implemented. For vulnerability reporting, follow [SECURITY.md](SECURITY.md).

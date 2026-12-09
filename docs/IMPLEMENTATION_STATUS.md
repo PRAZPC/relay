@@ -1,114 +1,49 @@
 # Relay Implementation Status
 
-## Current State
+This document describes the checked-in project state. A package or design document existing does not mean its feature works through the running server. The server currently accepts TCP connections, but connection handling does not parse requests or execute commands. Relay is an early-stage prototype and is not ready for production use.
 
-Relay has **completed the full 6-month development cycle** with all core features implemented and tested.
+## Working foundations
 
-## What Works Now
+- Go module, configuration loader, example JSON configuration, Makefile, and structured logging setup.
+- RESP-inspired frame parser and encoder, with protocol documentation and parser tests.
+- CLI source for sending protocol commands and an interactive mode.
+- In-memory storage and separate modules for strings, lists, sets, hashes, sorted sets, expiration, and eviction.
+- Separate packages for AOF, replication, Pub/Sub, transactions, cluster slots, admin metrics, and a Go client.
+- GitHub Actions workflow files for build/test/race/vet and releases, plus Dependabot configuration.
+- License, security policy, contributing guide, issue templates, PR template, and project documentation.
 
-### Repository & Build
-- ✅ Directory layout matching the project guide
-- ✅ Go module initialized (Go 1.22)
-- ✅ Makefile with fmt, test, race, build, run, lint targets
-- ✅ Git repository with full history
-- ✅ golangci-lint configuration
-- ✅ Dependabot for automated updates
+These are code and repository foundations. Most packages do not yet have integration coverage proving that they work together as a usable database.
 
-### Configuration
-- ✅ JSON configuration loading with validation
-- ✅ Environment variable overrides
-- ✅ Example config file (configs/relay.example.json)
+## Not working end to end yet
 
-### Networking & Protocol (Phase 1 Complete)
-- ✅ TCP listener with graceful shutdown
-- ✅ Connection lifecycle with read/write deadlines
-- ✅ RESP-inspired binary-safe frame parser
-- ✅ Response encoder (simple string, error, integer, bulk, array)
-- ✅ PING, ECHO, HELLO, QUIT commands
-- ✅ Pipelined command support
-- ✅ Protocol unit tests + fuzzing
+| Area | Current state | Work needed |
+|---|---|---|
+| TCP server | Accepts connections; handler is a placeholder and closes them. | Parse requests, execute commands, encode replies, handle pipelining and shutdown. |
+| Command engine | `Execute` is a stub. | Wire command parsing, validation, storage, and response types. |
+| Data store | Data-structure packages exist; they are not accessible through the server. | Define command behavior and test it through the network interface. |
+| Expiration and eviction | Dedicated packages exist. | Verify correctness and integration with key reads/writes and memory limits. |
+| Persistence | AOF and snapshot code exists. | Integrate startup/replay and writes; prove restart recovery and corruption handling. |
+| Replication | Replication package exists. | Connect it to writes and node startup; test reconnect, offsets, and failure behavior. |
+| Pub/Sub and transactions | Separate modules exist. | Integrate with per-client server state and verify concurrency/semantics. |
+| Cluster | Slot calculation and state types exist. | Implement routing, migration with key transfer, and multi-node tests. |
+| Admin API | Handler and metrics types exist. | Start and wire the HTTP service to live node state; add endpoint tests and access controls. |
+| Dashboard | Only package/config files are present; no app pages or UI source are checked in. | Build the actual dashboard and connect it to the admin API, or keep it marked planned. |
+| Deployment | A root Compose file exists. | Add/verify the Docker build definition and ensure documented deployment files exist. |
 
-### Storage Engine (Phase 2 Complete)
-- ✅ Single-shard DB with typed values
-- ✅ Version tracking for optimistic locking
-- ✅ String commands: SET, GET, MSET, MGET, INCR, DECR, APPEND, STRLEN, TYPE, DEL, EXISTS
-- ✅ Storage unit tests with race detector
+## Automation and contributor workflow
 
-### Data Structures (Phase 3 Complete)
-- ✅ Lists: LPUSH, RPUSH, LPOP, RPOP, LRANGE, LLEN, LINDEX, LREM, LSET, LTRIM
-- ✅ Sets: SADD, SREM, SISMEMBER, SMEMBERS, SCARD, SDIFF, SUNION, SINTER
-- ✅ Hashes: HSET, HGET, HMGET, HGETALL, HDEL, HEXISTS, HLEN, HKEYS, HVALS
-- ✅ Sorted Sets: ZADD, ZREM, ZSCORE, ZRANK, ZRANGE, ZCARD, ZCOUNT, ZPOPMIN
-- ✅ Deterministic output ordering for sets
+- CI is configured for the `main` branch, while the inspected checkout is on `master`; confirm the repository default branch and align workflow triggers.
+- Dashboard CI expects a pnpm lockfile, which is not currently checked in.
+- Dependabot is configured for GitHub Actions, Go modules, and dashboard npm dependencies.
+- Repository settings such as required checks and branch protection are not represented in the code and need to be reviewed on GitHub.
+- No `CODEOWNERS` or `CODE_OF_CONDUCT.md` is currently present.
 
-### Expiration & Memory (Phase 4 Complete)
-- ✅ TTL manager: SetTTL, GetTTL, RemoveTTL, Remove
-- ✅ Active expiration loop with bounded work per cycle
-- ✅ Lazy expiration on key access
-- ✅ Memory manager with used/max bytes tracking
-- ✅ Eviction policies: noeviction, allkeys-lru, volatile-lru, allkeys-lfu, volatile-lfu
+## Testing evidence
 
-### Persistence (Phase 5 Complete)
-- ✅ AOF with binary record format (magic, version, sequence, CRC32)
-- ✅ Configurable fsync modes (always, everysec, no)
-- ✅ Snapshot writer with atomic rename
-- ✅ CRC32 checksums for corruption detection
+Parser, storage, and CLI test files exist. The documented test strategy includes integration, recovery, chaos, and performance tests, but those test plans should not be read as completed coverage. There is not yet a TCP command integration test demonstrating a usable server workflow. This review did not run the test suite.
 
-### Distributed Features (Phase 6 Complete)
-- ✅ Primary/Replica replication with offset tracking
-- ✅ Replication backlog for partial resync
-- ✅ Pub/Sub hub with channel and pattern subscriptions
-- ✅ Bounded subscriber queues with slow-consumer handling
-- ✅ Transaction manager: WATCH, MULTI, EXEC, DISCARD, UNWATCH
-- ✅ Hash-slot cluster (16,384 slots) with CRC16 and hash tags
+## Current milestone
 
-### Admin API & Observability
-- ✅ HTTP admin API: /health, /info, /metrics
-- ✅ SSE event bus for live updates
-- ✅ Metrics with atomic counters (commands, connections, bytes)
-- ✅ Prometheus-compatible metrics exposition
+**Milestone 1: truthful project status and working single-node command path.** The status documentation has been reconciled. The remaining milestone work is to connect the server, parser, command engine, storage, and encoder, then cover that path with integration tests.
 
-### Client & Tooling
-- ✅ Go client library (pkg/relayclient)
-- ✅ relay-cli with interactive and batch modes
-- ✅ relay-bench skeleton for benchmarking
-- ✅ Command registry with arity and key extraction
-
-### Dashboard & Deployment
-- ✅ Next.js 14 + TypeScript scaffold
-- ✅ Recharts for metrics visualization
-- ✅ Docker Compose for local deployment
-- ✅ GitHub Actions CI (Go tests, race detector, dashboard build)
-- ✅ Release workflow for automated releases
-
-### Documentation & Quality
-- ✅ PROJECT_GUIDE.md, ROADMAP.md, ARCHITECTURE.md
-- ✅ Protocol specification (docs/protocol.md)
-- ✅ Testing strategy (docs/TESTING.md)
-- ✅ Security policy (SECURITY.md)
-- ✅ Contributing guide (CONTRIBUTING.md)
-- ✅ CHANGELOG.md
-- ✅ Issue templates (bug, feature)
-- ✅ PR template
-
-## Test Coverage
-
-| Component | Tests | Status |
-|-----------|-------|--------|
-| Protocol Parser | Unit + Fuzz | ✅ |
-| Storage (Strings) | Unit + Race | ✅ |
-| CLI | Unit | ✅ |
-| Repository Build | fmt, vet, test, race | ✅ |
-| Dashboard | typecheck, build | ✅ |
-
-## Next Milestone
-
-**Hardening & Production Readiness**
-- Integration tests for TCP command execution
-- Crash recovery tests (kill + restart)
-- Replication failover tests
-- Chaos testing (network partitions, disk full)
-- Benchmark runs with reproducible methodology
-- TLS and authentication support
-
----
+See [ROADMAP.md](ROADMAP.md) for the staged plan.
