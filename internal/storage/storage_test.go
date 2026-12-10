@@ -2,6 +2,7 @@ package storage
 
 import (
 	"testing"
+	"time"
 )
 
 func TestDB_SetAndGet(t *testing.T) {
@@ -28,6 +29,47 @@ func TestDB_SetAndGet(t *testing.T) {
 	_, exists, _ = db.Get("nonexistent")
 	if exists {
 		t.Fatal("expected key to not exist")
+	}
+}
+
+func TestDBExpiredKeyIsRemovedOnAccess(t *testing.T) {
+	db := New()
+	db.Set("expired", Value{Type: TypeString, Data: "old"})
+	db.mu.Lock()
+	db.data["expired"].ExpiresAt = time.Now().Add(-time.Second).UnixNano()
+	db.mu.Unlock()
+
+	if _, exists, err := db.Get("expired"); err != nil || exists {
+		t.Fatalf("Get(expired) = (exists %v, error %v), want absent", exists, err)
+	}
+	if db.Exists("expired") {
+		t.Fatal("Exists(expired) = true, want false")
+	}
+	if db.Type("expired") != "none" {
+		t.Fatalf("Type(expired) = %q, want none", db.Type("expired"))
+	}
+	if db.DBSize() != 0 {
+		t.Fatalf("DBSize() = %d, want 0", db.DBSize())
+	}
+	if db.Delete("expired") {
+		t.Fatal("Delete(expired) = true, want false")
+	}
+}
+
+func TestDBSetClearsExistingExpiration(t *testing.T) {
+	db := New()
+	db.Set("key", Value{Type: TypeString, Data: "old"})
+	db.mu.Lock()
+	db.data["key"].ExpiresAt = time.Now().Add(time.Hour).UnixNano()
+	db.mu.Unlock()
+	db.Set("key", Value{Type: TypeString, Data: "new"})
+
+	value, exists, err := db.Get("key")
+	if err != nil || !exists || value.Data != "new" {
+		t.Fatalf("Get(key) = (%v, %v, %v), want new value", value, exists, err)
+	}
+	if db.data["key"].ExpiresAt != 0 {
+		t.Fatal("SET-style replacement should clear the previous expiration")
 	}
 }
 

@@ -123,9 +123,12 @@ func runInteractive() {
 func buildCommand(args []string) []protocol.Frame {
 	frames := make([]protocol.Frame, len(args))
 	for i, arg := range args {
+		if i == 0 {
+			arg = strings.ToUpper(arg)
+		}
 		frames[i] = protocol.Frame{
 			Type:  '$',
-			Value: []byte(strings.ToUpper(arg)),
+			Value: []byte(arg),
 		}
 	}
 	return frames

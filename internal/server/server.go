@@ -3,107 +3,236 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net"
+	"strings"
+	"sync"
 	"time"
 
 	relayconfig "github.com/relayproj/relay/internal/config"
+	"github.com/relayproj/relay/internal/engine"
+	"github.com/relayproj/relay/internal/protocol"
+)
+
+const (
+	readTimeout  = 60 * time.Second
+	writeTimeout = 15 * time.Second
 )
 
 // Server represents a Relay node that handles TCP connections and commands.
 type Server struct {
-	cfg      *relayconfig.Config
-	listener net.Listener
-	done     chan struct{}
+	cfg    *relayconfig.Config
+	engine *engine.Engine
+
+	mu        sync.Mutex
+	listener  net.Listener
+	clients   map[net.Conn]struct{}
+	stopped   chan struct{}
+	stopOnce  sync.Once
+	clientsWG sync.WaitGroup
 }
 
 // New creates a new Relay server with the given configuration.
 func New(cfg *relayconfig.Config) *Server {
 	return &Server{
-		cfg:  cfg,
-		done: make(chan struct{}),
+		cfg:     cfg,
+		engine:  engine.NewEngine(),
+		clients: make(map[net.Conn]struct{}),
+		stopped: make(chan struct{}),
 	}
 }
 
-// Run starts the server and begins accepting connections.
+// Run starts the server and begins accepting connections until canceled or stopped.
 func (s *Server) Run(ctx context.Context) error {
-	// Create TCP listener
 	listener, err := net.Listen("tcp", s.cfg.ListenAddr)
 	if err != nil {
 		return fmt.Errorf("failed to bind to %s: %w", s.cfg.ListenAddr, err)
 	}
-	s.listener = listener
 
-	// Accept connections
+	s.mu.Lock()
+	s.listener = listener
+	select {
+	case <-s.stopped:
+		s.mu.Unlock()
+		_ = listener.Close()
+		return nil
+	default:
+	}
+	s.mu.Unlock()
+
+	stopOnCancel := context.AfterFunc(ctx, s.Stop)
+	defer stopOnCancel()
+
 	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		default:
-			// Set deadline to allow periodic context checking
-			s.listener.SetDeadline(time.Now().Add(time.Second))
-			conn, err := s.listener.Accept()
-			if err != nil {
-				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
-					continue // Deadline timeout, check context
-				}
+		conn, err := listener.Accept()
+		if err != nil {
+			select {
+			case <-ctx.Done():
+				s.closeClientsAndWait()
+				return nil
+			case <-s.stopped:
+				s.closeClientsAndWait()
+				return nil
+			default:
+				s.closeClientsAndWait()
 				return fmt.Errorf("accept error: %w", err)
 			}
-			go s.handleConnection(conn)
+		}
+
+		s.mu.Lock()
+		select {
+		case <-s.stopped:
+			s.mu.Unlock()
+			_ = conn.Close()
+			continue
+		default:
+		}
+		s.clients[conn] = struct{}{}
+		s.clientsWG.Add(1)
+		s.mu.Unlock()
+		go s.handleConnection(conn)
+	}
+}
+
+// Addr returns the actual listener address after Run has started.
+func (s *Server) Addr() net.Addr {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.listener == nil {
+		return nil
+	}
+	return s.listener.Addr()
+}
+
+func (s *Server) handleConnection(conn net.Conn) {
+	defer s.clientsWG.Done()
+	defer func() {
+		s.mu.Lock()
+		delete(s.clients, conn)
+		s.mu.Unlock()
+		_ = conn.Close()
+	}()
+
+	parser := protocol.NewParser(conn)
+	encoder := protocol.NewEncoder(conn)
+	for {
+		if err := conn.SetReadDeadline(time.Now().Add(readTimeout)); err != nil {
+			return
+		}
+		request, err := parser.ParseNext()
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				_ = conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+				_ = encoder.WriteError("ERR protocol error: " + err.Error())
+				_ = encoder.Flush()
+			}
+			return
+		}
+
+		response := s.executeRequest(request)
+		if err := conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
+			return
+		}
+		if err := writeFrame(encoder, response); err != nil {
+			return
+		}
+		if err := encoder.Flush(); err != nil {
+			return
+		}
+		if isQuit(request) {
+			return
 		}
 	}
 }
 
-// handleConnection processes a single client connection.
-func (s *Server) handleConnection(conn net.Conn) {
-	defer conn.Close()
-
-	remoteAddr := conn.RemoteAddr().String()
-	clientConn := &ClientConnection{
-		Conn: conn,
-		Addr: remoteAddr,
+func (s *Server) executeRequest(request protocol.Frame) protocol.Frame {
+	if request.Type != '*' || request.Array == nil || len(request.Array) == 0 {
+		return errorFrame("ERR command must be a nonempty array of bulk strings")
+	}
+	args := make([]string, len(request.Array))
+	for i, arg := range request.Array {
+		if arg.Type != '$' || arg.Value == nil {
+			return errorFrame("ERR command arguments must be non-null bulk strings")
+		}
+		args[i] = string(arg.Value)
 	}
 
-	// Set read/write deadlines
-	conn.SetReadDeadline(time.Now().Add(60 * time.Second))
-	conn.SetWriteDeadline(time.Now().Add(15 * time.Second))
-
-	// TODO: Implement full connection lifecycle handling
-	// This includes:
-	// - Protocol parsing
-	// - Command execution
-	// - Response writing
-	// - Ping/pong keep-alive
-
-	_ = clientConn // Placeholder for now
+	command := strings.ToUpper(args[0])
+	if command == "QUIT" {
+		if len(args) != 1 {
+			return errorFrame("ERR wrong number of arguments for 'QUIT' command")
+		}
+		return protocol.Frame{Type: '+', Value: []byte("OK")}
+	}
+	response, err := s.engine.Execute(command, args[1:])
+	if err != nil {
+		return errorFrame("ERR " + err.Error())
+	}
+	return response
 }
 
-// Stop gracefully shuts down the server.
+func writeFrame(encoder *protocol.Encoder, frame protocol.Frame) error {
+	switch frame.Type {
+	case '+':
+		return encoder.WriteSimpleString(string(frame.Value))
+	case '-':
+		return encoder.WriteError(string(frame.Value))
+	case ':':
+		var value int64
+		if _, err := fmt.Sscan(string(frame.Value), &value); err != nil {
+			return err
+		}
+		return encoder.WriteInteger(value)
+	case '$':
+		return encoder.WriteBulkString(frame.Value)
+	case '*':
+		return encoder.WriteArray(frame.Array)
+	default:
+		return fmt.Errorf("unsupported response frame type %q", frame.Type)
+	}
+}
+
+func errorFrame(message string) protocol.Frame {
+	return protocol.Frame{Type: '-', Value: []byte(message)}
+}
+
+func isQuit(request protocol.Frame) bool {
+	return request.Type == '*' && len(request.Array) > 0 &&
+		request.Array[0].Type == '$' && strings.EqualFold(string(request.Array[0].Value), "QUIT")
+}
+
+// Stop gracefully closes the listener and active connections.
 func (s *Server) Stop() {
-	close(s.done)
-	if s.listener != nil {
-		s.listener.Close()
-	}
+	s.stopOnce.Do(func() {
+		close(s.stopped)
+		s.mu.Lock()
+		if s.listener != nil {
+			_ = s.listener.Close()
+		}
+		for conn := range s.clients {
+			_ = conn.Close()
+		}
+		s.mu.Unlock()
+	})
 }
 
-// IsStopped returns true if the server has been stopped.
+func (s *Server) closeClientsAndWait() {
+	s.mu.Lock()
+	for conn := range s.clients {
+		_ = conn.Close()
+	}
+	s.mu.Unlock()
+	s.clientsWG.Wait()
+}
+
+// IsStopped reports whether Stop has been called.
 func (s *Server) IsStopped() bool {
 	select {
-	case <-s.done:
+	case <-s.stopped:
 		return true
 	default:
 		return false
 	}
-}
-
-// ClientConnection represents a client connection to the server.
-type ClientConnection struct {
-	net.Conn
-	Addr string
-}
-
-// WriteResponse writes a response to the client connection.
-func (c *ClientConnection) WriteResponse(data []byte) error {
-	_, err := c.Conn.Write(data)
-	return err
 }

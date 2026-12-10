@@ -4,14 +4,13 @@ This roadmap is forward-looking. It does not claim that a phase is complete mere
 
 ## Milestones
 
-### 1. Accurate status and working single-node path — Current
+### 1. Accurate status and working single-node path — Complete
 
-- Keep project claims aligned with the implementation.
-- Connect the TCP server to protocol parsing, command dispatch, storage, and response encoding.
-- Start with a small, documented command set and validate errors, timeouts, pipelining, and shutdown.
-- Add integration tests that exercise commands through a live server connection.
+- Project claims now match the implementation.
+- TCP server, protocol parsing, command dispatch, storage, and response encoding are connected for `PING`, `SET`, `GET`, `DEL`, `EXISTS`, and `QUIT`.
+- Per-connection pipelining, command errors, deadlines, binary-safe values, and orderly shutdown have integration coverage.
 
-### 2. Single-node correctness and durability
+### 2. Single-node correctness and durability — Next
 
 - Fix and test TTL, eviction, and data-structure edge cases.
 - Integrate AOF writes, startup replay, snapshots, and recovery.
