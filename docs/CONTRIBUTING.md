@@ -1,75 +1,51 @@
 # Contributing to Relay
 
-Thank you for your interest in contributing to Relay!
+Thanks for considering a contribution. Relay is an early-stage project; check [Implementation Status](IMPLEMENTATION_STATUS.md) and [Roadmap](ROADMAP.md) before starting work so you know which features are usable and which are still planned.
 
-## Development Setup
+## Development setup
 
-1. Install prerequisites:
-   - Go 1.22 or later
-   - Node.js LTS and pnpm
-   - Docker and Docker Compose
-
-2. Clone the repository:
-   ```bash
-   git clone https://github.com/PRAZPC/relay.git
-   cd relay
-   ```
-
-3. Install dependencies:
-   ```bash
-   go mod tidy
-   cd dashboard && pnpm install
-   ```
-
-4. Run the server:
-   ```bash
-   make run
-   ```
-
-## Running Tests
+Requirements: Go 1.22 or later. The current server path is in-memory and supports `PING`, `SET`, `GET`, `DEL`, `EXISTS`, and `QUIT`.
 
 ```bash
-# Run all tests
+git clone https://github.com/PRAZPC/relay.git
+cd relay
 go test ./...
-
-# Run with race detector
-go test -race ./...
-
-# Run fuzz tests
-go test -fuzz=FuzzParseFrame -fuzztime=120s ./internal/protocol
+go run ./cmd/relay-server
 ```
 
-## Code Style
+In a second terminal, try a command:
 
-- Use `gofmt` for Go code (enforced by CI)
-- Use `golangci-lint` for linting
-- Follow standard Go project layout
-- Write unit tests for new functionality
-- Use descriptive commit messages
+```bash
+go run ./cmd/relay-cli 127.0.0.1:7000 PING
+go run ./cmd/relay-cli 127.0.0.1:7000 SET greeting "Hello Relay"
+go run ./cmd/relay-cli 127.0.0.1:7000 GET greeting
+```
 
-## Commit Messages
+## Before opening a pull request
 
-We use conventional commits:
-- `feat:` for new features
-- `fix:` for bug fixes
-- `docs:` for documentation
-- `test:` for tests
-- `refactor:` for refactoring
-- `perf:` for performance improvements
-- `chore:` for maintenance
+- Format Go changes with `gofmt`.
+- Run `go test ./...` and `go vet ./...`.
+- Run `go test -race ./...` for changes that affect concurrency or shared state.
+- Add or update tests for behavior changes. Use TCP integration tests for changes to request handling or command behavior.
+- Update the docs when user-visible behavior, guarantees, or limitations change.
+- Keep each pull request focused and explain the reason for the change.
 
-## Pull Requests
+CI runs formatting, build, tests, the race detector, vet, and a Go vulnerability scan. Dashboard CI is deferred until the dashboard has application source and a checked-in lockfile.
 
-1. Create a feature branch
-2. Make atomic commits
-3. Add/update tests
-4. Update documentation
-5. Submit PR with description
+## Pull requests and reviews
 
-## Reporting Issues
+Use the pull request template. Maintainers review behavior, tests, documentation, and compatibility before merging. Automated checks and AI-assisted review can identify issues, but they do not replace maintainer review or authorize a merge. Do not include credentials, private data, or generated binaries in a pull request.
 
-Open an issue with:
-- Description of the problem
-- Steps to reproduce
-- Expected vs actual behavior
-- Environment details
+The repository uses CODEOWNERS to request review from the project owner. Branch protection and required status checks are configured in GitHub repository settings; see [Repository Settings](REPOSITORY_SETTINGS.md).
+
+## Commit messages
+
+Use a short, descriptive subject. Conventional prefixes are welcome, for example `feat:`, `fix:`, `docs:`, `test:`, `refactor:`, and `chore:`.
+
+## Reporting issues
+
+Search existing issues first. Include a concise description, steps to reproduce, expected and actual behavior, Go version, operating system, and relevant logs with secrets removed. For security reports, follow [SECURITY.md](../SECURITY.md) rather than opening a public issue.
+
+## Community expectations
+
+All contributors are expected to follow the [Code of Conduct](../CODE_OF_CONDUCT.md).

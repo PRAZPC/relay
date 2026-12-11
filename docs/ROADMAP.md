@@ -16,13 +16,18 @@ This roadmap is forward-looking. It does not claim that a phase is complete mere
 - Fix and test TTL, eviction, and data-structure edge cases.
 - Add snapshot recovery and append-only log compaction.
 
-### 3. Contributor and merge workflow
+### 3. Contributor and merge workflow — In progress
 
-- Complete for Go CI configuration: triggers for `master` and `main`, pull requests, formatting, build, tests, race checks, and vet.
-- Enable dashboard CI after application source and a lockfile exist.
-- Add required merge checks, security scanning, ownership guidance, and a code of conduct.
-- Add low-risk bots for dependency updates and routine issue/PR triage.
-- Define any AI review bot as advisory; keep maintainers responsible for approval and merge decisions.
+- [x] Run CI on pushes to the current `master` branch and on pull requests to any branch.
+- [x] Add Go format, build, test, race, vet, and vulnerability checks.
+- [x] Group Dependabot updates and cap open version-update PRs at one per ecosystem.
+- [x] Add CODEOWNERS, a Code of Conduct, contributor guidance, and Copilot review instructions.
+- [ ] Configure required checks and pull request rules for `master` in GitHub repository settings.
+- [ ] Enable Dependabot alerts/security updates and, if available, Copilot code review in repository settings.
+- [ ] Add routine issue/PR triage automation after maintainers settle the labeling and close policies.
+- [x] Keep AI review advisory; maintainers remain responsible for approvals and merges.
+
+Dashboard CI is deferred until dashboard application source and a package lockfile are checked in.
 
 ### 4. Complete user-facing tools
 
