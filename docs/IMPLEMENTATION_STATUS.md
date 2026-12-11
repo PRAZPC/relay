@@ -18,7 +18,7 @@ These are code and repository foundations. Most packages do not yet have integra
 
 The TCP server parses array-of-bulk-string commands, runs them against one in-memory database, and sends protocol responses. The current command set is `PING`, `SET`, `GET`, `DEL`, `EXISTS`, and `QUIT`. Requests are handled serially per connection, which preserves reply order for pipelined requests. The server applies read/write deadlines, returns errors for malformed commands, and closes active connections during shutdown.
 
-The database is memory-only. Data is lost on restart. The currently wired command set does not expose TTL, persistence, transactions, or data structures beyond strings. The interactive CLI uses whitespace splitting, so use command-line arguments or a protocol client for values containing spaces.
+The server syncs `SET` and `DEL` to an append-only file by default and replays it before accepting clients. The current command set supports strings. TTL, transactions, and additional data structures are planned. The interactive CLI uses whitespace splitting, so use command-line arguments or a protocol client for values containing spaces.
 
 ## Not working end to end yet
 
@@ -28,7 +28,7 @@ The database is memory-only. Data is lost on restart. The currently wired comman
 | Command engine | Supports `PING`, `SET`, `GET`, `DEL`, and `EXISTS`; `QUIT` is handled by the connection layer. | Expand the command matrix and document command semantics. |
 | Data store | String commands are available over TCP; other data-structure packages are not. | Add network commands and integration tests for each type. |
 | Expiration and eviction | Lazy expired-key cleanup is applied by database reads, existence/type checks, key count, and key listing. | Expose TTL commands and integrate eviction with writes and configured memory limits. |
-| Persistence | AOF and snapshot code exists. | Integrate startup/replay and writes; prove restart recovery and corruption handling. |
+| Persistence | Synced AOF writes and startup replay work for `SET` and `DEL`. Tests cover forced process termination, incomplete records, corruption, and write rejection. | Implement snapshot recovery and log compaction. |
 | Replication | Replication package exists. | Connect it to writes and node startup; test reconnect, offsets, and failure behavior. |
 | Pub/Sub and transactions | Separate modules exist. | Integrate with per-client server state and verify concurrency/semantics. |
 | Cluster | Slot calculation and state types exist. | Implement routing, migration with key transfer, and multi-node tests. |
@@ -38,18 +38,18 @@ The database is memory-only. Data is lost on restart. The currently wired comman
 
 ## Automation and contributor workflow
 
-- CI is configured for the `main` branch, while the inspected checkout is on `master`; confirm the repository default branch and align workflow triggers.
-- Dashboard CI expects a pnpm lockfile, which is not currently checked in.
+- Go CI runs for pushes to `master` and `main`, for pull requests, and on manual dispatch. It checks formatting, build, tests, the race detector, and vet on Linux.
+- Dashboard checks are deferred until application source and a pnpm lockfile exist.
 - Dependabot is configured for GitHub Actions, Go modules, and dashboard npm dependencies.
 - Repository settings such as required checks and branch protection are not represented in the code and need to be reviewed on GitHub.
 - No `CODEOWNERS` or `CODE_OF_CONDUCT.md` is currently present.
 
 ## Testing evidence
 
-Parser, storage, CLI, and TCP server integration tests exist. The server tests cover command execution, pipelined ordering, error replies, `QUIT`, binary-safe values, and shutdown with an idle client. The documented test strategy includes recovery, chaos, and performance tests, but those plans should not be read as completed coverage. The suite passed using the available Go 1.21 toolchain with a temporary module-file override; the repository requires Go 1.22, which was unavailable in the environment.
+Parser, storage, CLI, command engine, AOF, and TCP server integration tests exist. The server tests cover command execution, pipelined ordering, error replies, `QUIT`, binary-safe values, shutdown with an idle client, and recovery from a killed server process. Distributed failure and performance tests are planned.
 
 ## Current milestone
 
-**Milestone 1: truthful project status and working single-node command path — complete.** The server, parser, command engine, storage, and encoder are connected for the initial command set. Next is correctness and durability work, including recovery tests and wiring persistence into startup and writes.
+**Milestone 2, single-node correctness and durability, is in progress.** The initial TCP command set has restart recovery. Typed commands, TTL, memory limits, snapshot recovery, and compaction remain.
 
 See [ROADMAP.md](ROADMAP.md) for the staged plan.

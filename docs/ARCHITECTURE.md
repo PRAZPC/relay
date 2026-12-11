@@ -113,10 +113,9 @@ Command Dispatcher → Shard Event Loop
 
 ## Persistence Model
 
-- **AOF**: Every write is appended to an append-only file
-- **Snapshots**: Periodic point-in-time dumps
-- **Replay**: Start from snapshot + AOF tail
-- **Compaction**: Rewrite AOF to reduce size
+The single-node engine serializes `SET` and `DEL`. It appends and syncs one checksummed record per command, updates the database, and returns the reply. Startup holds an exclusive log lock and replays records in sequence before handling requests.
+
+Snapshot recovery and AOF compaction are planned. See the [restart recovery instructions](../README.md#restart-recovery) for configuration and failure behavior.
 
 ## Replication Model
 

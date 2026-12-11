@@ -50,7 +50,26 @@ func NewParser(r io.Reader) *Parser {
 // Returns an error for malformed frames.
 func (p *Parser) ParseNext() (Frame, error) {
 	p.frameBytes = 0
-	return p.parseNext()
+	frame, err := p.parseNext()
+	if err == io.EOF && p.frameBytes > 0 {
+		err = io.ErrUnexpectedEOF
+	}
+	return frame, err
+}
+
+// CommandArgs validates a command frame and preserves its binary-safe arguments.
+func CommandArgs(frame Frame) ([]string, error) {
+	if frame.Type != '*' || len(frame.Array) == 0 {
+		return nil, errors.New("command must be a nonempty array of bulk strings")
+	}
+	args := make([]string, len(frame.Array))
+	for i, arg := range frame.Array {
+		if arg.Type != '$' || arg.Value == nil {
+			return nil, errors.New("command arguments must be non-null bulk strings")
+		}
+		args[i] = string(arg.Value)
+	}
+	return args, nil
 }
 
 func (p *Parser) parseNext() (Frame, error) {

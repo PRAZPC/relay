@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -23,8 +24,7 @@ const (
 
 // Server represents a Relay node that handles TCP connections and commands.
 type Server struct {
-	cfg    *relayconfig.Config
-	engine *engine.Engine
+	cfg *relayconfig.Config
 
 	mu        sync.Mutex
 	listener  net.Listener
@@ -38,18 +38,29 @@ type Server struct {
 func New(cfg *relayconfig.Config) *Server {
 	return &Server{
 		cfg:     cfg,
-		engine:  engine.NewEngine(),
 		clients: make(map[net.Conn]struct{}),
 		stopped: make(chan struct{}),
 	}
 }
 
 // Run starts the server and begins accepting connections until canceled or stopped.
-func (s *Server) Run(ctx context.Context) error {
+func (s *Server) Run(ctx context.Context) (runErr error) {
 	listener, err := net.Listen("tcp", s.cfg.ListenAddr)
 	if err != nil {
 		return fmt.Errorf("failed to bind to %s: %w", s.cfg.ListenAddr, err)
 	}
+	defer listener.Close()
+
+	var db *engine.Engine
+	if s.cfg.Persistence.AOFEnabled {
+		db, err = engine.OpenEngine(filepath.Join(s.cfg.DataDir, "relay.aof"))
+		if err != nil {
+			return err
+		}
+	} else {
+		db = engine.NewEngine()
+	}
+	defer func() { runErr = errors.Join(runErr, db.Close()) }()
 
 	s.mu.Lock()
 	s.listener = listener
@@ -92,7 +103,7 @@ func (s *Server) Run(ctx context.Context) error {
 		s.clients[conn] = struct{}{}
 		s.clientsWG.Add(1)
 		s.mu.Unlock()
-		go s.handleConnection(conn)
+		go s.handleConnection(conn, db)
 	}
 }
 
@@ -106,7 +117,7 @@ func (s *Server) Addr() net.Addr {
 	return s.listener.Addr()
 }
 
-func (s *Server) handleConnection(conn net.Conn) {
+func (s *Server) handleConnection(conn net.Conn, db *engine.Engine) {
 	defer s.clientsWG.Done()
 	defer func() {
 		s.mu.Lock()
@@ -131,7 +142,7 @@ func (s *Server) handleConnection(conn net.Conn) {
 			return
 		}
 
-		response := s.executeRequest(request)
+		response := executeRequest(db, request)
 		if err := conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
 			return
 		}
@@ -147,16 +158,10 @@ func (s *Server) handleConnection(conn net.Conn) {
 	}
 }
 
-func (s *Server) executeRequest(request protocol.Frame) protocol.Frame {
-	if request.Type != '*' || request.Array == nil || len(request.Array) == 0 {
-		return errorFrame("ERR command must be a nonempty array of bulk strings")
-	}
-	args := make([]string, len(request.Array))
-	for i, arg := range request.Array {
-		if arg.Type != '$' || arg.Value == nil {
-			return errorFrame("ERR command arguments must be non-null bulk strings")
-		}
-		args[i] = string(arg.Value)
+func executeRequest(db *engine.Engine, request protocol.Frame) protocol.Frame {
+	args, err := protocol.CommandArgs(request)
+	if err != nil {
+		return errorFrame("ERR " + err.Error())
 	}
 
 	command := strings.ToUpper(args[0])
@@ -166,7 +171,7 @@ func (s *Server) executeRequest(request protocol.Frame) protocol.Frame {
 		}
 		return protocol.Frame{Type: '+', Value: []byte("OK")}
 	}
-	response, err := s.engine.Execute(command, args[1:])
+	response, err := db.Execute(command, args[1:])
 	if err != nil {
 		return errorFrame("ERR " + err.Error())
 	}

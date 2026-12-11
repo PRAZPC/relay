@@ -4,14 +4,18 @@ package engine
 import (
 	"fmt"
 	"strings"
+	"sync"
 
+	"github.com/relayproj/relay/internal/persistence"
 	"github.com/relayproj/relay/internal/protocol"
 	"github.com/relayproj/relay/internal/storage"
 )
 
 // Engine executes commands against one in-memory database.
 type Engine struct {
+	mu      sync.RWMutex
 	strings *storage.StringCmds
+	aof     *persistence.AOF
 }
 
 // NewEngine creates an engine backed by a new in-memory database.
@@ -21,7 +25,8 @@ func NewEngine() *Engine {
 
 // Execute runs a supported command and returns its protocol response frame.
 func (e *Engine) Execute(command string, args []string) (protocol.Frame, error) {
-	switch strings.ToUpper(command) {
+	command = strings.ToUpper(command)
+	switch command {
 	case "PING":
 		if len(args) > 1 {
 			return protocol.Frame{}, wrongArity("PING")
@@ -30,18 +35,14 @@ func (e *Engine) Execute(command string, args []string) (protocol.Frame, error) 
 			return bulk(args[0]), nil
 		}
 		return protocol.Frame{Type: '+', Value: []byte("PONG")}, nil
-	case "SET":
-		if len(args) != 2 {
-			return protocol.Frame{}, wrongArity("SET")
-		}
-		if _, err := e.strings.Set(args[0], args[1], false, false); err != nil {
-			return protocol.Frame{}, err
-		}
-		return protocol.Frame{Type: '+', Value: []byte("OK")}, nil
+	case "SET", "DEL":
+		return e.mutate(command, args)
 	case "GET":
 		if len(args) != 1 {
 			return protocol.Frame{}, wrongArity("GET")
 		}
+		e.mu.RLock()
+		defer e.mu.RUnlock()
 		value, exists, err := e.strings.Get(args[0])
 		if err != nil {
 			return protocol.Frame{}, err
@@ -50,21 +51,12 @@ func (e *Engine) Execute(command string, args []string) (protocol.Frame, error) 
 			return protocol.Frame{Type: '$', Value: nil}, nil
 		}
 		return bulk(value), nil
-	case "DEL":
-		if len(args) < 1 {
-			return protocol.Frame{}, wrongArity("DEL")
-		}
-		var deleted int64
-		for _, key := range args {
-			if e.strings.Delete(key) {
-				deleted++
-			}
-		}
-		return integer(deleted), nil
 	case "EXISTS":
 		if len(args) < 1 {
 			return protocol.Frame{}, wrongArity("EXISTS")
 		}
+		e.mu.RLock()
+		defer e.mu.RUnlock()
 		var count int64
 		for _, key := range args {
 			if e.strings.Exists(key) {
@@ -73,8 +65,35 @@ func (e *Engine) Execute(command string, args []string) (protocol.Frame, error) 
 		}
 		return integer(count), nil
 	default:
-		return protocol.Frame{}, fmt.Errorf("unknown command '%s'", strings.ToUpper(command))
+		return protocol.Frame{}, fmt.Errorf("unknown command '%s'", command)
 	}
+}
+
+func (e *Engine) mutate(command string, args []string) (protocol.Frame, error) {
+	if command == "SET" && len(args) != 2 || command == "DEL" && len(args) == 0 {
+		return protocol.Frame{}, wrongArity(command)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	if e.aof != nil {
+		if err := e.logMutation(command, args); err != nil {
+			return protocol.Frame{}, err
+		}
+	}
+	if command == "SET" {
+		if _, err := e.strings.Set(args[0], args[1], false, false); err != nil {
+			return protocol.Frame{}, err
+		}
+		return protocol.Frame{Type: '+', Value: []byte("OK")}, nil
+	}
+	var deleted int64
+	for _, key := range args {
+		if e.strings.Delete(key) {
+			deleted++
+		}
+	}
+	return integer(deleted), nil
 }
 
 func wrongArity(command string) error {

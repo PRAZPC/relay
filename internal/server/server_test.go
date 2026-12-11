@@ -142,14 +142,23 @@ func TestServerStopUnblocksIdleClients(t *testing.T) {
 
 func startTestServer(t *testing.T) (*Server, context.CancelFunc, <-chan error) {
 	t.Helper()
-	cfg := &config.Config{ListenAddr: "127.0.0.1:0"}
+	return startConfiguredTestServer(t, &config.Config{ListenAddr: "127.0.0.1:0"})
+}
+
+func startConfiguredTestServer(t *testing.T, cfg *config.Config) (*Server, context.CancelFunc, <-chan error) {
+	t.Helper()
 	srv := New(cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- srv.Run(ctx) }()
 	deadline := time.Now().Add(2 * time.Second)
 	for srv.Addr() == nil && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
+		select {
+		case err := <-done:
+			cancel()
+			t.Fatalf("server exited during startup: %v", err)
+		case <-time.After(time.Millisecond):
+		}
 	}
 	if srv.Addr() == nil {
 		cancel()

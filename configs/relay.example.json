@@ -16,7 +16,7 @@
   },
   "persistence": {
     "aof_enabled": true,
-    "aof_fsync": "everysec",
+    "aof_fsync": "always",
     "snapshot_interval_seconds": 300,
     "aof_rewrite_threshold_bytes": 67108864
   },

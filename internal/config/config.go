@@ -66,6 +66,7 @@ const (
 // Load reads configuration from file and environment variables.
 func Load() (*Config, error) {
 	cfg := &Config{
+		NodeID:         "relay-1",
 		Role:           "standalone",
 		Shards:         DefaultShards,
 		MaxMemoryBytes: DefaultMaxMemory,
@@ -79,7 +80,7 @@ func Load() (*Config, error) {
 		},
 		Persistence: PersistenceConfig{
 			AOFEnabled:               true,
-			AOFSync:                  "everysec",
+			AOFSync:                  "always",
 			SnapshotIntervalSeconds:  300,
 			AOFRewriteThresholdBytes: 64 * 1024 * 1024, // 64 MiB
 		},
@@ -119,8 +120,6 @@ func Load() (*Config, error) {
 	// Override with environment variables
 	if nodeID := os.Getenv("RELAY_NODE_ID"); nodeID != "" {
 		cfg.NodeID = nodeID
-	} else {
-		cfg.NodeID = "relay-1"
 	}
 	if listenAddr := os.Getenv("RELAY_LISTEN_ADDR"); listenAddr != "" {
 		cfg.ListenAddr = listenAddr
@@ -144,6 +143,16 @@ func Load() (*Config, error) {
 	}
 	if logLevel := os.Getenv("RELAY_LOG_LEVEL"); logLevel != "" {
 		cfg.Logging.Level = logLevel
+	}
+	if enabled := os.Getenv("RELAY_AOF_ENABLED"); enabled != "" {
+		value, err := strconv.ParseBool(enabled)
+		if err != nil {
+			return nil, fmt.Errorf("invalid RELAY_AOF_ENABLED: %w", err)
+		}
+		cfg.Persistence.AOFEnabled = value
+	}
+	if policy := os.Getenv("RELAY_AOF_FSYNC"); policy != "" {
+		cfg.Persistence.AOFSync = policy
 	}
 
 	// Set defaults for unset values
@@ -184,6 +193,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Protocol.MaxArguments <= 0 {
 		return fmt.Errorf("protocol.max_arguments must be positive")
+	}
+	if c.Persistence.AOFEnabled && c.Persistence.AOFSync != "always" && c.Persistence.AOFSync != "everysec" {
+		return fmt.Errorf("invalid persistence.aof_fsync %q: use always", c.Persistence.AOFSync)
 	}
 
 	validRoles := map[string]bool{

@@ -3,8 +3,11 @@ package persistence
 import (
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"hash/crc32"
+	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -14,18 +17,9 @@ const (
 	// Magic bytes identifying a Relay AOF record
 	Magic = "RELA"
 	// Current AOF version
-	AOFVersion = 1
+	AOFVersion = 2
+	headerSize = 25
 )
-
-// Record represents an AOF mutation record.
-type Record struct {
-	Magic      [4]byte
-	Version    byte
-	Sequence   uint64
-	PayloadLen uint32
-	CRC32      uint32
-	Payload    []byte
-}
 
 // AOF handles the append-only file persistence.
 type AOF struct {
@@ -33,77 +27,133 @@ type AOF struct {
 	file          *os.File
 	path          string
 	sequence      uint64
-	maxRecordSize uint32
+	offset        int64
+	maxRecordSize int
+	writeErr      error
 }
 
-// NewAOF creates a new AOF handler.
-func NewAOF(path string) (*AOF, error) {
-	// Ensure directory exists
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+// OpenAOF locks the log and replays its records before allowing appends.
+func OpenAOF(path string, maxRecordSize int, apply func([]byte) error) (*AOF, error) {
+	if maxRecordSize <= 0 || uint64(maxRecordSize) > math.MaxUint32 {
+		return nil, fmt.Errorf("invalid AOF record size limit %d", maxRecordSize)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, fmt.Errorf("creating AOF directory: %w", err)
 	}
-
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return nil, fmt.Errorf("opening AOF file: %w", err)
 	}
-
-	return &AOF{
-		file:          file,
-		path:          path,
-		sequence:      0,
-		maxRecordSize: 1024 * 1024, // 1 MB max record
-	}, nil
+	if err := lockFile(file); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("locking AOF %q: %w", path, err)
+	}
+	aof := &AOF{file: file, path: path, maxRecordSize: maxRecordSize}
+	if err := aof.replay(apply); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("recovering AOF %q at byte %d: %w", path, aof.offset, err)
+	}
+	return aof, nil
 }
 
-// Append writes a mutation record to the AOF.
+func (a *AOF) replay(apply func([]byte) error) error {
+	info, err := a.file.Stat()
+	if err != nil {
+		return err
+	}
+	var header [headerSize]byte
+	for a.offset < info.Size() {
+		if info.Size()-a.offset < headerSize {
+			return a.trimTail()
+		}
+		if _, err := a.file.ReadAt(header[:], a.offset); err != nil {
+			return err
+		}
+		if string(header[:4]) != Magic || header[4] != AOFVersion {
+			return errors.New("invalid record magic or version")
+		}
+		if crc32.ChecksumIEEE(header[:17]) != binary.BigEndian.Uint32(header[17:21]) {
+			return errors.New("record header checksum mismatch")
+		}
+		sequence := binary.BigEndian.Uint64(header[5:13])
+		if sequence == 0 || sequence != a.sequence+1 {
+			return fmt.Errorf("unexpected record sequence %d after %d", sequence, a.sequence)
+		}
+		length := int64(binary.BigEndian.Uint32(header[13:17]))
+		if length == 0 || length > int64(a.maxRecordSize) {
+			return fmt.Errorf("invalid record length %d", length)
+		}
+		payloadOffset := a.offset + headerSize
+		if length > info.Size()-payloadOffset {
+			return a.trimTail()
+		}
+		payload := make([]byte, length)
+		if _, err := a.file.ReadAt(payload, payloadOffset); err != nil {
+			return err
+		}
+		if crc32.ChecksumIEEE(payload) != binary.BigEndian.Uint32(header[21:25]) {
+			return errors.New("record payload checksum mismatch")
+		}
+		if err := apply(payload); err != nil {
+			return fmt.Errorf("applying record %d: %w", sequence, err)
+		}
+		a.sequence = sequence
+		a.offset = payloadOffset + length
+	}
+	return nil
+}
+
+func (a *AOF) trimTail() error {
+	if err := a.file.Truncate(a.offset); err != nil {
+		return fmt.Errorf("truncating incomplete record: %w", err)
+	}
+	return a.file.Sync()
+}
+
+// Append syncs a complete mutation record before returning its sequence.
 func (a *AOF) Append(payload []byte) (uint64, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	a.sequence++
-
-	record := Record{
-		Magic:      [4]byte{'R', 'E', 'L', 'A'},
-		Version:    AOFVersion,
-		Sequence:   a.sequence,
-		PayloadLen: uint32(len(payload)),
-		Payload:    payload,
+	if a.writeErr != nil {
+		return 0, a.writeErr
+	}
+	if len(payload) == 0 || len(payload) > a.maxRecordSize {
+		return 0, fmt.Errorf("invalid record length %d", len(payload))
+	}
+	sequence := a.sequence + 1
+	if sequence == 0 {
+		return 0, errors.New("AOF sequence exhausted")
+	}
+	var header [headerSize]byte
+	copy(header[:4], Magic)
+	header[4] = AOFVersion
+	binary.BigEndian.PutUint64(header[5:13], sequence)
+	binary.BigEndian.PutUint32(header[13:17], uint32(len(payload)))
+	binary.BigEndian.PutUint32(header[17:21], crc32.ChecksumIEEE(header[:17]))
+	binary.BigEndian.PutUint32(header[21:25], crc32.ChecksumIEEE(payload))
+	if err := a.writeRecord(header[:], payload); err != nil {
+		a.writeErr = fmt.Errorf("AOF writes disabled until restart: %w", errors.Join(err, a.trimTail()))
+		slog.Error("AOF write failed", "path", a.path, "error", a.writeErr)
+		return 0, a.writeErr
 	}
 
-	// Calculate CRC32 of sequence + payload
-	checksum := crc32.NewIEEE()
-	binary.Write(checksum, binary.BigEndian, a.sequence)
-	checksum.Write(payload)
-	record.CRC32 = checksum.Sum32()
+	a.sequence = sequence
+	a.offset += headerSize + int64(len(payload))
+	return sequence, nil
+}
 
-	// Write record
-	if err := binary.Write(a.file, binary.BigEndian, record.Magic); err != nil {
-		return 0, fmt.Errorf("writing magic: %w", err)
+func (a *AOF) writeRecord(header, payload []byte) error {
+	if _, err := a.file.WriteAt(header, a.offset); err != nil {
+		return fmt.Errorf("writing record header: %w", err)
 	}
-	if err := binary.Write(a.file, binary.BigEndian, record.Version); err != nil {
-		return 0, fmt.Errorf("writing version: %w", err)
+	if _, err := a.file.WriteAt(payload, a.offset+headerSize); err != nil {
+		return fmt.Errorf("writing record payload: %w", err)
 	}
-	if err := binary.Write(a.file, binary.BigEndian, record.Sequence); err != nil {
-		return 0, fmt.Errorf("writing sequence: %w", err)
-	}
-	if err := binary.Write(a.file, binary.BigEndian, record.PayloadLen); err != nil {
-		return 0, fmt.Errorf("writing payload length: %w", err)
-	}
-	if err := binary.Write(a.file, binary.BigEndian, record.CRC32); err != nil {
-		return 0, fmt.Errorf("writing checksum: %w", err)
-	}
-	if _, err := a.file.Write(payload); err != nil {
-		return 0, fmt.Errorf("writing payload: %w", err)
-	}
-
-	// Flush after each write (fsync mode: always)
 	if err := a.file.Sync(); err != nil {
-		return 0, fmt.Errorf("syncing: %w", err)
+		return fmt.Errorf("syncing record: %w", err)
 	}
-
-	return a.sequence, nil
+	return nil
 }
 
 // GetSequence returns the current sequence number.

@@ -10,17 +10,16 @@ This roadmap is forward-looking. It does not claim that a phase is complete mere
 - TCP server, protocol parsing, command dispatch, storage, and response encoding are connected for `PING`, `SET`, `GET`, `DEL`, `EXISTS`, and `QUIT`.
 - Per-connection pipelining, command errors, deadlines, binary-safe values, and orderly shutdown have integration coverage.
 
-### 2. Single-node correctness and durability — Next
+### 2. Single-node correctness and durability — In progress
 
+- Complete for `SET` and `DEL`: synced append-only writes, startup replay, process-kill recovery, incomplete-tail recovery, and corruption checks.
 - Fix and test TTL, eviction, and data-structure edge cases.
-- Integrate AOF writes, startup replay, snapshots, and recovery.
-- Add crash/restart and malformed/corrupt persistence tests.
-- Document durability guarantees and their limits.
+- Add snapshot recovery and append-only log compaction.
 
 ### 3. Contributor and merge workflow
 
-- Align CI triggers with the repository's actual default branch.
-- Make Go and dashboard CI reproducible from a clean checkout.
+- Complete for Go CI configuration: triggers for `master` and `main`, pull requests, formatting, build, tests, race checks, and vet.
+- Enable dashboard CI after application source and a lockfile exist.
 - Add required merge checks, security scanning, ownership guidance, and a code of conduct.
 - Add low-risk bots for dependency updates and routine issue/PR triage.
 - Define any AI review bot as advisory; keep maintainers responsible for approval and merge decisions.
