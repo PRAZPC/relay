@@ -11,42 +11,42 @@ import (
 
 // Config holds the main configuration for Relay.
 type Config struct {
-	NodeID                string          `json:"node_id"`
-	Role                  string          `json:"role"`
-	ListenAddr            string          `json:"listen_addr"`
-	AdminAddr             string          `json:"admin_addr"`
-	DataDir               string          `json:"data_dir"`
-	Shards                int             `json:"shards"`
-	MaxMemoryBytes        uint64          `json:"max_memory_bytes"`
-	EvictionPolicy        string          `json:"eviction_policy"`
-	Protocol              ProtocolConfig  `json:"protocol"`
-	Persistence           PersistenceConfig `json:"persistence"`
-	Replication           ReplicationConfig `json:"replication"`
-	Logging               LoggingConfig   `json:"logging"`
+	NodeID         string            `json:"node_id"`
+	Role           string            `json:"role"`
+	ListenAddr     string            `json:"listen_addr"`
+	AdminAddr      string            `json:"admin_addr"`
+	DataDir        string            `json:"data_dir"`
+	Shards         int               `json:"shards"`
+	MaxMemoryBytes uint64            `json:"max_memory_bytes"`
+	EvictionPolicy string            `json:"eviction_policy"`
+	Protocol       ProtocolConfig    `json:"protocol"`
+	Persistence    PersistenceConfig `json:"persistence"`
+	Replication    ReplicationConfig `json:"replication"`
+	Logging        LoggingConfig     `json:"logging"`
 }
 
 // ProtocolConfig holds protocol-specific settings.
 type ProtocolConfig struct {
-	MaxFrameBytes         int `json:"max_frame_bytes"`
-	MaxBulkBytes          int `json:"max_bulk_bytes"`
-	MaxArguments          int `json:"max_arguments"`
-	MaxPipelineInflight   int `json:"max_pipeline_inflight"`
-	MaxClientOutputBytes  int `json:"max_client_output_bytes"`
+	MaxFrameBytes        int `json:"max_frame_bytes"`
+	MaxBulkBytes         int `json:"max_bulk_bytes"`
+	MaxArguments         int `json:"max_arguments"`
+	MaxPipelineInflight  int `json:"max_pipeline_inflight"`
+	MaxClientOutputBytes int `json:"max_client_output_bytes"`
 }
 
 // PersistenceConfig holds persistence-related settings.
 type PersistenceConfig struct {
-	AOFEnabled              bool   `json:"aof_enabled"`
-	AOFSync                 string `json:"aof_fsync"`
-	SnapshotIntervalSeconds int    `json:"snapshot_interval_seconds"`
+	AOFEnabled               bool   `json:"aof_enabled"`
+	AOFSync                  string `json:"aof_fsync"`
+	SnapshotIntervalSeconds  int    `json:"snapshot_interval_seconds"`
 	AOFRewriteThresholdBytes uint64 `json:"aof_rewrite_threshold_bytes"`
 }
 
 // ReplicationConfig holds replication-related settings.
 type ReplicationConfig struct {
-	PrimaryAddr     string `json:"primary_addr"`
-	BacklogBytes    int    `json:"backlog_bytes"`
-	HeartbeatMs     int    `json:"heartbeat_interval_ms"`
+	PrimaryAddr  string `json:"primary_addr"`
+	BacklogBytes int    `json:"backlog_bytes"`
+	HeartbeatMs  int    `json:"heartbeat_interval_ms"`
 }
 
 // LoggingConfig holds logging configuration.
@@ -71,21 +71,21 @@ func Load() (*Config, error) {
 		MaxMemoryBytes: DefaultMaxMemory,
 		EvictionPolicy: "noeviction",
 		Protocol: ProtocolConfig{
-			MaxFrameBytes:         16 * 1024 * 1024,  // 16 MiB
-			MaxBulkBytes:          8 * 1024 * 1024,  // 8 MiB
-			MaxArguments:          1024,
-			MaxPipelineInflight:   256,
-			MaxClientOutputBytes:  8 * 1024 * 1024,  // 8 MiB
+			MaxFrameBytes:        16 * 1024 * 1024, // 16 MiB
+			MaxBulkBytes:         8 * 1024 * 1024,  // 8 MiB
+			MaxArguments:         1024,
+			MaxPipelineInflight:  256,
+			MaxClientOutputBytes: 8 * 1024 * 1024, // 8 MiB
 		},
 		Persistence: PersistenceConfig{
-			AOFEnabled:                   true,
-			AOFSync:                      "everysec",
-			SnapshotIntervalSeconds:      300,
-			AOFRewriteThresholdBytes:     64 * 1024 * 1024, // 64 MiB
+			AOFEnabled:               true,
+			AOFSync:                  "everysec",
+			SnapshotIntervalSeconds:  300,
+			AOFRewriteThresholdBytes: 64 * 1024 * 1024, // 64 MiB
 		},
 		Replication: ReplicationConfig{
-			BacklogBytes:    64 * 1024 * 1024, // 64 MiB
-			HeartbeatMs:     1000,
+			BacklogBytes: 64 * 1024 * 1024, // 64 MiB
+			HeartbeatMs:  1000,
 		},
 		Logging: LoggingConfig{
 			Level:  "info",

@@ -8,32 +8,32 @@ import (
 type EvictionPolicy string
 
 const (
-	POLICY_NO_EVICTION   EvictionPolicy = "noeviction"
-	POLICY_ALLKEYS_LRU EvictionPolicy = "allkeys-lru"
+	POLICY_NO_EVICTION  EvictionPolicy = "noeviction"
+	POLICY_ALLKEYS_LRU  EvictionPolicy = "allkeys-lru"
 	POLICY_VOLATILE_LRU EvictionPolicy = "volatile-lru"
-	POLICY_ALLKEYS_LFU EvictionPolicy = "allkeys-lfu"
+	POLICY_ALLKEYS_LFU  EvictionPolicy = "allkeys-lfu"
 	POLICY_VOLATILE_LFU EvictionPolicy = "volatile-lfu"
 )
 
 // MemoryManager handles memory tracking and eviction.
 type MemoryManager struct {
-	mu            sync.RWMutex
-	usedBytes     uint64
-	maxBytes      uint64
-	policy        EvictionPolicy
-	accessTime    map[string]int64  // key -> last access time
-	accessCount   map[string]uint16 // key -> access count
-	evictedKeys   []string
+	mu          sync.RWMutex
+	usedBytes   uint64
+	maxBytes    uint64
+	policy      EvictionPolicy
+	accessTime  map[string]int64  // key -> last access time
+	accessCount map[string]uint16 // key -> access count
+	evictedKeys []string
 }
 
 // New creates a new MemoryManager.
 func New(maxBytes uint64, policy EvictionPolicy) *MemoryManager {
 	return &MemoryManager{
-		maxBytes:     maxBytes,
-		policy:       policy,
-		accessTime:   make(map[string]int64),
-		accessCount:  make(map[string]uint16),
-		evictedKeys:  make([]string, 0),
+		maxBytes:    maxBytes,
+		policy:      policy,
+		accessTime:  make(map[string]int64),
+		accessCount: make(map[string]uint16),
+		evictedKeys: make([]string, 0),
 	}
 }
 

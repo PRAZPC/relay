@@ -19,27 +19,27 @@ const (
 
 // Info contains replication state information.
 type Info struct {
-	ReplicationID string
-	Role          Role
-	PrimaryAddr   string
-	PrimaryEpoch  uint64
-	LastAppliedOffset uint64
-	LastAckOffset uint64
-	ConnectedReplicas int
+	ReplicationID         string
+	Role                  Role
+	PrimaryAddr           string
+	PrimaryEpoch          uint64
+	LastAppliedOffset     uint64
+	LastAckOffset         uint64
+	ConnectedReplicas     int
 	ReplicationLagRecords uint64
-	ReplicationLagBytes uint64
-	LastAckTime time.Time
-	FullSyncCount uint64
-	PartialSyncCount uint64
+	ReplicationLagBytes   uint64
+	LastAckTime           time.Time
+	FullSyncCount         uint64
+	PartialSyncCount      uint64
 }
 
 // Connection tracks a replica connection.
 type Connection struct {
-	Conn net.Conn
+	Conn              net.Conn
 	LastAppliedOffset uint64
-	AckOffset uint64
-	LastAckTime time.Time
-	BacklogOffset uint64
+	AckOffset         uint64
+	LastAckTime       time.Time
+	BacklogOffset     uint64
 }
 
 // Manager handles primary/replica replication.
@@ -48,10 +48,10 @@ type Manager struct {
 
 	Info Info
 
-	role       Role
-	replicas   map[string]*Connection
-	backlog    []byte // Ring buffer of recent mutations
-	backlogMu  sync.Mutex
+	role      Role
+	replicas  map[string]*Connection
+	backlog   []byte // Ring buffer of recent mutations
+	backlogMu sync.Mutex
 
 	writtenOffset uint64
 	readOffset    uint64
@@ -64,8 +64,8 @@ type Manager struct {
 func New(role Role, primaryAddr string) *Manager {
 	return &Manager{
 		Info: Info{
-			Role:         role,
-			PrimaryAddr:  primaryAddr,
+			Role:          role,
+			PrimaryAddr:   primaryAddr,
 			ReplicationID: generateReplicationID(),
 		},
 		replicas: make(map[string]*Connection),

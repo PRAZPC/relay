@@ -2,55 +2,58 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master, main]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
+  go:
+    name: Go checks
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v7
+      - name: Check out source
+        uses: actions/checkout@v7
 
-    - name: Set up Go
-      uses: actions/setup-go@v5
-      with:
-        go-version: '1.22'
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache: true
 
-    - name: Build
-      run: go build ./...
+      - name: Check formatting
+        run: |
+          files=$(gofmt -l $(git ls-files '*.go'))
+          if [ -n "$files" ]; then
+            printf 'These Go files need gofmt:\n%s\n' "$files"
+            exit 1
+          fi
 
-    - name: Run tests
-      run: go test ./...
+      - name: Build
+        run: go build ./...
 
-    - name: Run race detector
-      run: go test -race ./...
+      - name: Run tests
+        run: go test ./...
 
-    - name: Run vet
-      run: go vet ./...
+      - name: Run race detector
+        run: go test -race ./...
 
-  dashboard:
+      - name: Run vet
+        run: go vet ./...
+
+  go-vulnerability-scan:
+    name: Go dependency vulnerability scan
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v7
+      - name: Scan reachable Go vulnerabilities
+        uses: golang/govulncheck-action@v1
+        with:
+          go-package: ./...
 
-    - name: Set up Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '20.x'
-        cache: 'pnpm'
-
-    - name: Install pnpm
-      run: npm install -g pnpm
-
-    - name: Install dependencies
-      working-directory: dashboard
-      run: pnpm install --frozen-lockfile
-
-    - name: Build
-      working-directory: dashboard
-      run: pnpm build
-
-    - name: Typecheck
-      working-directory: dashboard
-      run: pnpm typecheck
+  # Dashboard checks are deferred until dashboard source and a lockfile exist.

@@ -9,8 +9,9 @@ This document describes the checked-in project state. A package or design docume
 - CLI source for sending protocol commands and an interactive mode. The CLI preserves the case of keys and values.
 - In-memory storage and separate modules for strings, lists, sets, hashes, sorted sets, expiration, and eviction.
 - Separate packages for AOF, replication, Pub/Sub, transactions, cluster slots, admin metrics, and a Go client.
-- GitHub Actions workflow files for build/test/race/vet and releases, plus Dependabot configuration.
-- License, security policy, contributing guide, issue templates, PR template, and project documentation.
+- GitHub Actions workflows for Go build/test/race/vet/format checks and Go vulnerability scanning.
+- Dependabot updates grouped by ecosystem with a one-PR limit per ecosystem.
+- License, security policy, contributing guide, issue templates, PR template, CODEOWNERS, Code of Conduct, and Copilot review instructions.
 
 These are code and repository foundations. Most packages do not yet have integration coverage proving that they work together as a usable database.
 
@@ -38,18 +39,18 @@ The database is memory-only. Data is lost on restart. The currently wired comman
 
 ## Automation and contributor workflow
 
-- CI is configured for the `main` branch, while the inspected checkout is on `master`; confirm the repository default branch and align workflow triggers.
-- Dashboard CI expects a pnpm lockfile, which is not currently checked in.
-- Dependabot is configured for GitHub Actions, Go modules, and dashboard npm dependencies.
-- Repository settings such as required checks and branch protection are not represented in the code and need to be reviewed on GitHub.
-- No `CODEOWNERS` or `CODE_OF_CONDUCT.md` is currently present.
+- CI now runs on pushes to `master` or `main` and on pull requests targeting any branch. It checks Go formatting, build, tests, race behavior, vet, and Go dependency vulnerabilities.
+- Dashboard CI is deferred because the dashboard has no application source and no pnpm lockfile.
+- Dependabot is configured for GitHub Actions, Go modules, and dashboard npm dependencies; updates are grouped and limited to one open version-update PR per ecosystem.
+- CODEOWNERS routes review requests to `@PRAZPC`; contributor expectations, Code of Conduct, and Copilot review guidance are checked in.
+- Required status checks, pull request rules, Dependabot alerts, and Copilot review availability are GitHub repository settings. See [REPOSITORY_SETTINGS.md](REPOSITORY_SETTINGS.md); those settings have not been verified or changed from this checkout.
 
 ## Testing evidence
 
 Parser, storage, CLI, and TCP server integration tests exist. The server tests cover command execution, pipelined ordering, error replies, `QUIT`, binary-safe values, and shutdown with an idle client. The documented test strategy includes recovery, chaos, and performance tests, but those plans should not be read as completed coverage. The suite passed using the available Go 1.21 toolchain with a temporary module-file override; the repository requires Go 1.22, which was unavailable in the environment.
 
-## Current milestone
+## Current focus
 
-**Milestone 1: truthful project status and working single-node command path — complete.** The server, parser, command engine, storage, and encoder are connected for the initial command set. Next is correctness and durability work, including recovery tests and wiring persistence into startup and writes.
+**Milestone 3: contributor and merge workflow — in progress.** The repository-side CI, Dependabot, ownership, conduct, and Copilot guidance are prepared. GitHub branch rules and security settings still need admin configuration. The single-node path is working for the initial command set; persistence, recovery, and the other remaining items above are still planned.
 
 See [ROADMAP.md](ROADMAP.md) for the staged plan.

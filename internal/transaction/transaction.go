@@ -14,11 +14,11 @@ type WatchedKey struct {
 type ConnectionState struct {
 	mu sync.Mutex
 
-	Watching     []string
-	Watched      map[string]uint64
-	InMulti      bool
-	QueuedCmds   []Command
-	Aborted      bool
+	Watching   []string
+	Watched    map[string]uint64
+	InMulti    bool
+	QueuedCmds []Command
+	Aborted    bool
 }
 
 // Command represents a queued command during MULTI.

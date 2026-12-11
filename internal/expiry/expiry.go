@@ -7,18 +7,18 @@ import (
 
 // ExpiryManager handles TTL and expiration for keys.
 type ExpiryManager struct {
-	mu    sync.RWMutex
-	ttl   map[string]int64   // key -> expiresAt (unix nano)
-	cron  chan time.Time
-	stop  chan struct{}
+	mu   sync.RWMutex
+	ttl  map[string]int64 // key -> expiresAt (unix nano)
+	cron chan time.Time
+	stop chan struct{}
 }
 
 // New creates a new ExpiryManager.
 func New() *ExpiryManager {
 	e := &ExpiryManager{
-		ttl:   make(map[string]int64),
-		cron:  make(chan time.Time, 1),
-		stop:  make(chan struct{}),
+		ttl:  make(map[string]int64),
+		cron: make(chan time.Time, 1),
+		stop: make(chan struct{}),
 	}
 
 	// Start the active expiration goroutine

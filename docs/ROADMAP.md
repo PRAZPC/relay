@@ -17,13 +17,18 @@ This roadmap is forward-looking. It does not claim that a phase is complete mere
 - Add crash/restart and malformed/corrupt persistence tests.
 - Document durability guarantees and their limits.
 
-### 3. Contributor and merge workflow
+### 3. Contributor and merge workflow — In progress
 
-- Align CI triggers with the repository's actual default branch.
-- Make Go and dashboard CI reproducible from a clean checkout.
-- Add required merge checks, security scanning, ownership guidance, and a code of conduct.
-- Add low-risk bots for dependency updates and routine issue/PR triage.
-- Define any AI review bot as advisory; keep maintainers responsible for approval and merge decisions.
+- [x] Run CI on pushes to the current `master` branch and on pull requests to any branch.
+- [x] Add Go format, build, test, race, vet, and vulnerability checks.
+- [x] Group Dependabot updates and cap open version-update PRs at one per ecosystem.
+- [x] Add CODEOWNERS, a Code of Conduct, contributor guidance, and Copilot review instructions.
+- [ ] Configure required checks and pull request rules for `master` in GitHub repository settings.
+- [ ] Enable Dependabot alerts/security updates and, if available, Copilot code review in repository settings.
+- [ ] Add routine issue/PR triage automation after maintainers settle the labeling and close policies.
+- [x] Keep AI review advisory; maintainers remain responsible for approvals and merges.
+
+Dashboard CI is deferred until dashboard application source and a package lockfile are checked in.
 
 ### 4. Complete user-facing tools
 
