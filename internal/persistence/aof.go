@@ -19,20 +19,20 @@ const (
 
 // Record represents an AOF mutation record.
 type Record struct {
-	Magic   [4]byte
-	Version byte
-	Sequence uint64
+	Magic      [4]byte
+	Version    byte
+	Sequence   uint64
 	PayloadLen uint32
-	CRC32    uint32
-	Payload  []byte
+	CRC32      uint32
+	Payload    []byte
 }
 
 // AOF handles the append-only file persistence.
 type AOF struct {
-	mu          sync.Mutex
-	file        *os.File
-	path        string
-	sequence    uint64
+	mu            sync.Mutex
+	file          *os.File
+	path          string
+	sequence      uint64
 	maxRecordSize uint32
 }
 
@@ -50,9 +50,9 @@ func NewAOF(path string) (*AOF, error) {
 	}
 
 	return &AOF{
-		file: file,
-		path: path,
-		sequence: 0,
+		file:          file,
+		path:          path,
+		sequence:      0,
 		maxRecordSize: 1024 * 1024, // 1 MB max record
 	}, nil
 }
@@ -65,11 +65,11 @@ func (a *AOF) Append(payload []byte) (uint64, error) {
 	a.sequence++
 
 	record := Record{
-		Magic:       [4]byte{'R', 'E', 'L', 'A'},
-		Version:     AOFVersion,
-		Sequence:    a.sequence,
-		PayloadLen:  uint32(len(payload)),
-		Payload:     payload,
+		Magic:      [4]byte{'R', 'E', 'L', 'A'},
+		Version:    AOFVersion,
+		Sequence:   a.sequence,
+		PayloadLen: uint32(len(payload)),
+		Payload:    payload,
 	}
 
 	// Calculate CRC32 of sequence + payload
@@ -130,14 +130,14 @@ func (a *AOF) Path() string {
 
 // Snapshot represents a database snapshot.
 type Snapshot struct {
-	Magic      [4]byte
-	Version    byte
-	Sequence   uint64
-	Timestamp  int64
-	KeyCount   int
-	Keys       []string
-	Values     []byte // JSON-encoded key-value pairs
-	CRC32      uint32
+	Magic     [4]byte
+	Version   byte
+	Sequence  uint64
+	Timestamp int64
+	KeyCount  int
+	Keys      []string
+	Values    []byte // JSON-encoded key-value pairs
+	CRC32     uint32
 }
 
 // Writer handles snapshot creation.
@@ -170,8 +170,8 @@ func (w *Writer) WriteSnapshot(data []byte, lastSequence uint64) error {
 		Version:   AOFVersion + 10, // Use different version for snapshots
 		Sequence:  lastSequence,
 		Timestamp: 0, // Will be set below
-		KeyCount:    0,
-		Values:      data,
+		KeyCount:  0,
+		Values:    data,
 	}
 
 	// Write snapshot header

@@ -2,9 +2,16 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master, main]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -16,6 +23,15 @@ jobs:
       uses: actions/setup-go@v5
       with:
         go-version: '1.22'
+        cache: false
+
+    - name: Check formatting
+      run: |
+        files=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
+        if [ -n "$files" ]; then
+          printf 'These Go files need gofmt:\n%s\n' "$files"
+          exit 1
+        fi
 
     - name: Build
       run: go build ./...
@@ -29,28 +45,4 @@ jobs:
     - name: Run vet
       run: go vet ./...
 
-  dashboard:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
-
-    - name: Set up Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '20.x'
-        cache: 'pnpm'
-
-    - name: Install pnpm
-      run: npm install -g pnpm
-
-    - name: Install dependencies
-      working-directory: dashboard
-      run: pnpm install --frozen-lockfile
-
-    - name: Build
-      working-directory: dashboard
-      run: pnpm build
-
-    - name: Typecheck
-      working-directory: dashboard
-      run: pnpm typecheck
+  # Add dashboard checks when application source and a lockfile are available.

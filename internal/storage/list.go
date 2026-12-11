@@ -16,15 +16,16 @@ func NewListCmds(db *DB) *ListCmds {
 
 // LPush pushes values to the head of a list.
 func (l *ListCmds) LPush(key string, values []string) (int, error) {
-	// Get existing list or create new
-	val, exists, _ := l.db.Get(key)
+	_, exists, _ := l.db.Get(key)
 	var list []string
 
 	if exists {
-		list, ok := val.Data.([]string)
+		val, _, _ := l.db.Get(key)
+		l, ok := val.Data.([]string)
 		if !ok {
 			return 0, ErrWrongType
 		}
+		list = l
 	} else {
 		list = make([]string, 0)
 	}
@@ -42,14 +43,16 @@ func (l *ListCmds) LPush(key string, values []string) (int, error) {
 
 // RPush pushes values to the tail of a list.
 func (l *ListCmds) RPush(key string, values []string) (int, error) {
-	val, exists, _ := l.db.Get(key)
+	_, exists, _ := l.db.Get(key)
 	var list []string
 
 	if exists {
-		list, ok := val.Data.([]string)
+		val, _, _ := l.db.Get(key)
+		l, ok := val.Data.([]string)
 		if !ok {
 			return 0, ErrWrongType
 		}
+		list = l
 	} else {
 		list = make([]string, 0)
 	}

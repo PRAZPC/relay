@@ -21,12 +21,11 @@ func main() {
 	}
 
 	// Set up structured logging
-	level := new(slog.Level)
+	var level slog.Level
 	if err := level.UnmarshalText([]byte(cfg.Logging.Level)); err != nil {
-		level.Set(slog.LevelInfo)
-	} else {
-		slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
+		level = slog.LevelInfo
 	}
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
 
 	// Create and start the server
 	srv := server.New(cfg)

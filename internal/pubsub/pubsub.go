@@ -12,9 +12,9 @@ type Message struct {
 
 // Subscriber represents a connected subscriber.
 type Subscriber struct {
-	Channel   string
-	Queue     chan []byte
-	QueueBytes  uint64
+	Channel       string
+	Queue         chan []byte
+	QueueBytes    uint64
 	MaxQueueBytes uint64
 }
 
@@ -31,13 +31,15 @@ type Hub struct {
 	MessagesPublished uint64
 	MessagesDelivered uint64
 	MessagesDropped   uint64
+
+	MaxQueueBytes uint64
 }
 
 // New creates a new Pub/Sub hub.
 func New() *Hub {
 	return &Hub{
-		channels: make(map[string]map[*Subscriber]struct{}),
-		patterns: make(map[string]map[*Subscriber]struct{}),
+		channels:      make(map[string]map[*Subscriber]struct{}),
+		patterns:      make(map[string]map[*Subscriber]struct{}),
 		MaxQueueBytes: 1024 * 1024, // 1 MB default
 	}
 }
@@ -92,10 +94,6 @@ func (h *Hub) Publish(channel string, content []byte) (int, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	msg := &Message{
-		Channel: channel,
-		Content: content,
-	}
 	h.MessagesPublished++
 
 	delivered := 0
