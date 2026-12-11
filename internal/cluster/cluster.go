@@ -15,9 +15,9 @@ const (
 
 // SlotOwner represents ownership of a slot by a node.
 type SlotOwner struct {
-	NodeID    string
-	NodeAddr  string
-	Epoch     uint64
+	NodeID   string
+	NodeAddr string
+	Epoch    uint64
 }
 
 // SlotStates track the migration state of slots.
@@ -34,27 +34,27 @@ type SlotStates struct {
 
 // Node represents a cluster node.
 type Node struct {
-	ID       string
-	Addr     string
-	Role     string // standalone, primary, replica
-	Health   string // healthy, degraded, down
+	ID     string
+	Addr   string
+	Role   string // standalone, primary, replica
+	Health string // healthy, degraded, down
 }
 
 // Cluster represents the cluster state.
 type Cluster struct {
 	mu sync.RWMutex
 
-	NodeID       string
-	ClusterID    string
-	Nodes        map[string]*Node
-	Slots        *SlotStates
-	Epoch        uint64
+	NodeID    string
+	ClusterID string
+	Nodes     map[string]*Node
+	Slots     *SlotStates
+	Epoch     uint64
 }
 
 // New creates a new cluster manager.
 func New(nodeID, clusterID string) *Cluster {
 	return &Cluster{
-		NodeID:   nodeID,
+		NodeID:    nodeID,
 		ClusterID: clusterID,
 		Nodes:     make(map[string]*Node),
 		Slots:     NewSlotStates(),
@@ -219,10 +219,10 @@ func (c *Cluster) GetNode(nodeID string) (*Node, bool) {
 // UpgradeSlot performs the slot migration workflow.
 // This is a simplified version; production would need more states.
 type MigrationWorkflow struct {
-	Cluster  *Cluster
-	Source   string
-	Dest     string
-	Slot     uint16
+	Cluster *Cluster
+	Source  string
+	Dest    string
+	Slot    uint16
 }
 
 // Execute performs the migration.

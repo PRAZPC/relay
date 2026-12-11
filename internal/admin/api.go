@@ -13,23 +13,23 @@ type Metrics struct {
 	mu sync.RWMutex
 
 	// Command metrics
-	CommandsReceived   uint64
-	CommandsCompleted  uint64
-	CommandsFailed     uint64
-	CommandLatencyP50  float64
-	CommandLatencyP95  float64
-	CommandLatencyP99  float64
+	CommandsReceived  uint64
+	CommandsCompleted uint64
+	CommandsFailed    uint64
+	CommandLatencyP50 float64
+	CommandLatencyP95 float64
+	CommandLatencyP99 float64
 
 	// Connection metrics
-	Connections        uint64
-	ActiveClients      uint64
+	Connections   uint64
+	ActiveClients uint64
 
 	// Parser errors
-	ParserErrors       uint64
+	ParserErrors uint64
 
 	// Network metrics
-	BytesReceived      uint64
-	BytesSent          uint64
+	BytesReceived uint64
+	BytesSent     uint64
 }
 
 // Handler handles admin API requests.
@@ -55,12 +55,12 @@ func (h *Handler) HealthHandler(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) InfoHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"version":      "1.0.0",
-		"uptime":       "N/A",
-		"role":         "standalone",
-		"node_id":      "relay-1",
-		"listen_addr":  "127.0.0.1:7000",
-		"max_memory":   "512MB",
+		"version":         "1.0.0",
+		"uptime":          "N/A",
+		"role":            "standalone",
+		"node_id":         "relay-1",
+		"listen_addr":     "127.0.0.1:7000",
+		"max_memory":      "512MB",
 		"eviction_policy": "noeviction",
 	})
 }
@@ -85,9 +85,9 @@ func (h *Handler) MetricsHandler(w http.ResponseWriter, r *http.Request) {
 // NewMetricsService creates a new metrics service.
 func NewMetricsService() *Metrics {
 	return &Metrics{
-		CommandLatencyP50:  0.1,
-		CommandLatencyP95:  0.5,
-		CommandLatencyP99:  1.0,
+		CommandLatencyP50: 0.1,
+		CommandLatencyP95: 0.5,
+		CommandLatencyP99: 1.0,
 	}
 }
 
@@ -106,14 +106,14 @@ func (m *Metrics) RecordCommand(success bool, latency float64) {
 
 // Add to Metrics for SSE event handling
 type Event struct {
-	Type    string      `json:"type"`
-	Timestamp int64     `json:"timestamp"`
-	Data    interface{} `json:"data,omitempty"`
+	Type      string      `json:"type"`
+	Timestamp int64       `json:"timestamp"`
+	Data      interface{} `json:"data,omitempty"`
 }
 
 // EventBus handles SSE events.
 type EventBus struct {
-	mu    sync.RWMutex
+	mu      sync.RWMutex
 	clients map[int]chan Event
 	counter int
 }

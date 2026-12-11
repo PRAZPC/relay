@@ -54,7 +54,6 @@ jobs:
       - name: Scan reachable Go vulnerabilities
         uses: golang/govulncheck-action@v1
         with:
-          go-version-input: '1.22'
           go-package: ./...
 
   # Dashboard checks are deferred until dashboard source and a lockfile exist.
