@@ -29,12 +29,14 @@ type Entry struct {
 	Value     Value
 	ExpiresAt int64 // Unix nano, 0 means no expiry
 	Version   uint64
+	expiry    *deadline
 }
 
 // DB represents an in-memory database.
 type DB struct {
-	mu   sync.RWMutex
-	data map[string]*Entry
+	mu        sync.RWMutex
+	data      map[string]*Entry
+	deadlines deadlineQueue
 }
 
 // New creates a new in-memory database.
@@ -54,7 +56,7 @@ func (db *DB) Get(key string) (Value, bool, error) {
 		return Value{}, false, nil
 	}
 	if expired(entry, time.Now()) {
-		delete(db.data, key)
+		db.deleteLocked(key, entry)
 		return Value{}, false, nil
 	}
 
@@ -74,7 +76,7 @@ func (db *DB) Set(key string, value Value) {
 		}
 	} else {
 		entry.Value = value
-		entry.ExpiresAt = 0
+		db.setDeadlineLocked(key, entry, 0)
 		entry.Version++
 	}
 }
@@ -85,12 +87,9 @@ func (db *DB) Delete(key string) bool {
 	defer db.mu.Unlock()
 
 	if entry, exists := db.data[key]; exists {
-		if expired(entry, time.Now()) {
-			delete(db.data, key)
-			return false
-		}
-		delete(db.data, key)
-		return true
+		wasLive := !expired(entry, time.Now())
+		db.deleteLocked(key, entry)
+		return wasLive
 	}
 	return false
 }
@@ -138,7 +137,7 @@ func expired(entry *Entry, now time.Time) bool {
 func (db *DB) removeExpiredLocked(now time.Time) {
 	for key, entry := range db.data {
 		if expired(entry, now) {
-			delete(db.data, key)
+			db.deleteLocked(key, entry)
 		}
 	}
 }

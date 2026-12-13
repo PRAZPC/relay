@@ -45,6 +45,20 @@ Bulk strings are length-prefixed, so their payload can contain any byte sequence
 | `$-1` | Null bulk string | `$-1\r\n` |
 | `*-1` | Null array (only if needed) | `*-1\r\n` |
 
+## Key expiration
+
+| Command | Result |
+|---|---|
+| `EXPIRE key seconds` | Sets or replaces a live key's deadline. Returns `1` on success and `0` for a missing key. |
+| `PEXPIRE key milliseconds` | Same behavior as `EXPIRE`, with millisecond input. |
+| `TTL key` | Returns remaining whole seconds, rounded down. Returns `-1` for a live key with no deadline or `-2` for a missing or expired key. |
+| `PTTL key` | Same behavior as `TTL`, with millisecond output. |
+| `PERSIST key` | Clears the deadline. Returns `1` if it cleared one and `0` if the key is missing, expired, or already persistent. |
+
+Expiration intervals must be signed 64-bit integers. Zero or negative intervals delete an existing key immediately. If a positive interval would produce a deadline outside the supported range, the server returns an error without changing the key. Replacing a value with `SET` clears its old deadline.
+
+Expired keys are unavailable as soon as their deadline passes. A background task also removes expired keys in bounded batches. With AOF enabled, Relay records absolute deadlines and deadline changes, so restarting the server does not extend a TTL.
+
 ## Limits
 
 Default limits (configurable):

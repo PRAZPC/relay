@@ -4,7 +4,7 @@ Thanks for considering a contribution. Relay is an early-stage project; check [I
 
 ## Development setup
 
-Requirements: Go 1.22 or later. The current server path is in-memory and supports `PING`, `SET`, `GET`, `DEL`, `EXISTS`, and `QUIT`.
+Use Go 1.22 or later. Relay runs as a single node with append-only recovery enabled by default. See the [README](../README.md#run-relay) for the supported commands.
 
 ```bash
 git clone https://github.com/PRAZPC/relay.git

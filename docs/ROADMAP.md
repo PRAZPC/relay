@@ -13,7 +13,8 @@ This roadmap is forward-looking. It does not claim that a phase is complete mere
 ### 2. Single-node correctness and durability — In progress
 
 - Complete for `SET` and `DEL`: synced append-only writes, startup replay, process-kill recovery, incomplete-tail recovery, and corruption checks.
-- Fix and test TTL, eviction, and data-structure edge cases.
+- Complete key expiration with `EXPIRE`, `PEXPIRE`, `TTL`, `PTTL`, and `PERSIST`, bounded cleanup, and TTL recovery.
+- Add memory limits and eviction, and expose the remaining data types.
 - Add snapshot recovery and append-only log compaction.
 
 ### 3. Contributor and merge workflow — In progress
