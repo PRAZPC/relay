@@ -2,9 +2,11 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/relayproj/relay/internal/persistence"
 	"github.com/relayproj/relay/internal/protocol"
@@ -13,14 +15,27 @@ import (
 
 // Engine executes commands against one in-memory database.
 type Engine struct {
-	mu      sync.RWMutex
-	strings *storage.StringCmds
-	aof     *persistence.AOF
+	mu             sync.RWMutex
+	db             *storage.DB
+	strings        *storage.StringCmds
+	aof            *persistence.AOF
+	maxMemoryBytes uint64
 }
+
+var errMemoryLimit = errors.New("memory limit exceeded")
 
 // NewEngine creates an engine backed by a new in-memory database.
 func NewEngine() *Engine {
-	return &Engine{strings: storage.NewStringCmds(storage.New())}
+	db := storage.New()
+	return &Engine{db: db, strings: storage.NewStringCmds(db)}
+}
+
+// SetMemoryLimit sets the string dataset budget after any AOF replay.
+// A zero budget disables enforcement for callers that do not configure a limit.
+func (e *Engine) SetMemoryLimit(bytes uint64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.maxMemoryBytes = bytes
 }
 
 // Execute runs a supported command and returns its protocol response frame.
@@ -37,6 +52,10 @@ func (e *Engine) Execute(command string, args []string) (protocol.Frame, error) 
 		return protocol.Frame{Type: '+', Value: []byte("PONG")}, nil
 	case "SET", "DEL":
 		return e.mutate(command, args)
+	case "EXPIRE", "PEXPIRE", "PERSIST":
+		return e.changeExpiration(command, args)
+	case "TTL", "PTTL":
+		return e.readTTL(command, args)
 	case "GET":
 		if len(args) != 1 {
 			return protocol.Frame{}, wrongArity("GET")
@@ -76,10 +95,12 @@ func (e *Engine) mutate(command string, args []string) (protocol.Frame, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	if e.aof != nil {
-		if err := e.logMutation(command, args); err != nil {
-			return protocol.Frame{}, err
-		}
+	if command == "SET" && e.maxMemoryBytes > 0 &&
+		!e.db.CanSetString(args[0], args[1], e.maxMemoryBytes, time.Now()) {
+		return protocol.Frame{}, errMemoryLimit
+	}
+	if err := e.logMutation(command, args); err != nil {
+		return protocol.Frame{}, err
 	}
 	if command == "SET" {
 		if _, err := e.strings.Set(args[0], args[1], false, false); err != nil {

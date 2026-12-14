@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"strconv"
 
 	"github.com/relayproj/relay/internal/persistence"
 	"github.com/relayproj/relay/internal/protocol"
@@ -29,6 +30,9 @@ func (e *Engine) Close() error {
 }
 
 func (e *Engine) logMutation(command string, args []string) error {
+	if e.aof == nil {
+		return nil
+	}
 	frames := make([]protocol.Frame, len(args)+1)
 	frames[0] = bulk(command)
 	for i, arg := range args {
@@ -62,10 +66,31 @@ func (e *Engine) replayMutation(payload []byte) error {
 	if err != nil {
 		return err
 	}
-	if args[0] != "SET" && args[0] != "DEL" {
+	switch args[0] {
+	case "SET", "DEL":
+		// The log is attached after replay, so this applies without appending.
+		_, err = e.Execute(args[0], args[1:])
+		return err
+	case expireAtRecord:
+		if len(args) != 3 {
+			return wrongArity(args[0])
+		}
+		at, err := strconv.ParseInt(args[2], 10, 64)
+		if err != nil || at <= 0 {
+			return errors.New("invalid absolute expiration in AOF")
+		}
+		if !e.db.SetExpiration(args[1], at) {
+			return errors.New("expiration refers to a missing key")
+		}
+	case "PERSIST":
+		if len(args) != 2 {
+			return wrongArity(args[0])
+		}
+		if !e.db.SetExpiration(args[1], 0) {
+			return errors.New("persist refers to a missing key")
+		}
+	default:
 		return errors.New("unsupported mutation in AOF")
 	}
-	// The AOF is attached after replay, so this applies without appending.
-	_, err = e.Execute(args[0], args[1:])
-	return err
+	return nil
 }

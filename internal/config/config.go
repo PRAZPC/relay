@@ -131,9 +131,11 @@ func Load() (*Config, error) {
 		cfg.DataDir = dataDir
 	}
 	if maxMem := os.Getenv("RELAY_MAX_MEMORY_BYTES"); maxMem != "" {
-		if val, err := strconv.ParseUint(maxMem, 10, 64); err == nil {
-			cfg.MaxMemoryBytes = val
+		value, err := strconv.ParseUint(maxMem, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("invalid RELAY_MAX_MEMORY_BYTES: %w", err)
 		}
+		cfg.MaxMemoryBytes = value
 	}
 	if role := os.Getenv("RELAY_ROLE"); role != "" {
 		cfg.Role = role
@@ -207,15 +209,8 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("invalid role %q, must be one of: standalone, primary, replica", c.Role)
 	}
 
-	validEviction := map[string]bool{
-		"noeviction":   true,
-		"allkeys-lru":  true,
-		"volatile-lru": true,
-		"allkeys-lfu":  true,
-		"volatile-lfu": true,
-	}
-	if !validEviction[c.EvictionPolicy] {
-		return fmt.Errorf("invalid eviction_policy %q", c.EvictionPolicy)
+	if c.EvictionPolicy != "noeviction" {
+		return fmt.Errorf("unsupported eviction_policy %q: use noeviction", c.EvictionPolicy)
 	}
 
 	return nil
