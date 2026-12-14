@@ -35,18 +35,26 @@ func (db *DB) SetExpiration(key string, at int64) bool {
 func (db *DB) ExpireKeys(now time.Time, limit int) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
-	for i := 0; i < limit && len(db.deadlines) > 0; i++ {
-		next := db.deadlines[0]
-		if !expired(next.entry, now) {
+	for i := 0; i < limit; i++ {
+		if !db.expireNextLocked(now) {
 			return
 		}
-		db.deleteLocked(next.key, next.entry)
 	}
+}
+
+func (db *DB) expireNextLocked(now time.Time) bool {
+	if len(db.deadlines) == 0 || !expired(db.deadlines[0].entry, now) {
+		return false
+	}
+	next := db.deadlines[0]
+	db.deleteLocked(next.key, next.entry)
+	return true
 }
 
 func (db *DB) deleteLocked(key string, entry *Entry) {
 	db.setDeadlineLocked(key, entry, 0)
 	delete(db.data, key)
+	db.usedBytes -= entry.bytes
 }
 
 func (db *DB) setDeadlineLocked(key string, entry *Entry, at int64) {

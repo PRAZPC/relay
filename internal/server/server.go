@@ -60,6 +60,7 @@ func (s *Server) Run(ctx context.Context) (runErr error) {
 	} else {
 		db = engine.NewEngine()
 	}
+	db.SetMemoryLimit(s.cfg.MaxMemoryBytes)
 	defer func() { runErr = errors.Join(runErr, db.Close()) }()
 	expiryCtx, stopExpiry := context.WithCancel(ctx)
 	expiryDone := make(chan struct{})

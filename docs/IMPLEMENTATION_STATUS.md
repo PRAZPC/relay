@@ -28,7 +28,7 @@ The server syncs writes and expiration changes to an append-only file by default
 | TCP server | Supports the current single-node command set and pipelined requests. | Add configurable limits/timeouts and broader operational coverage. |
 | Command engine | Supports basic string, key, and expiration commands. | Expand the command matrix and document command semantics. |
 | Data store | String commands are available over TCP; other data-structure packages are not. | Add network commands and integration tests for each type. |
-| Expiration and eviction | TTL commands work over TCP. Relay removes expired keys during access and through bounded background cleanup. | Enforce configured memory limits and integrate eviction. |
+| Expiration and eviction | TTL commands work over TCP. Relay removes expired keys during access and through bounded background cleanup. The `noeviction` policy enforces the configured string dataset budget. | Implement policies that evict live keys. |
 | Persistence | Synced AOF writes and startup replay cover string writes, deletes, and absolute expiration deadlines. | Implement snapshot recovery and log compaction. |
 | Replication | Replication package exists. | Connect it to writes and node startup; test reconnect, offsets, and failure behavior. |
 | Pub/Sub and transactions | Separate modules exist. | Integrate with per-client server state and verify concurrency/semantics. |
@@ -51,7 +51,7 @@ Parser, storage, CLI, command engine, AOF, and TCP server integration tests exis
 
 ## Current focus
 
-**Milestone 2, single-node correctness and durability, is in progress.** The basic TCP command set and expiration deadlines survive restart. Additional data types, memory limits, snapshot recovery, and compaction remain.
+**Milestone 2, single-node correctness and durability, is in progress.** The basic TCP command set and expiration deadlines survive restart. Relay enforces the string dataset budget with `noeviction`. Additional data types, eviction policies, snapshot recovery, and compaction remain.
 
 **Milestone 3, contributor and merge workflow, is in progress.** The CI, Dependabot, ownership, conduct, and Copilot guidance are in place. GitHub branch rules and security settings are tracked in the roadmap.
 

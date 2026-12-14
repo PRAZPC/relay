@@ -41,6 +41,12 @@ Writes sync to disk before Relay applies them and replies. Expiration deadlines 
 
 The sync policy is `always`. Existing configurations with `everysec` also sync each write. The AOF grows with each write, including deletes. Snapshot recovery and log compaction are future milestones.
 
+## Dataset memory budget
+
+Set `RELAY_MAX_MEMORY_BYTES` or the JSON `max_memory_bytes` field to a positive byte count. The default is 512 MiB. Each stored string is charged its key length, value length, and 64 bytes of estimated overhead. This budget covers the dataset. The Go runtime, connection buffers, and disk files have separate resource costs.
+
+Relay supports the `noeviction` policy. It reclaims expired keys when a growing write needs space and returns `ERR memory limit exceeded` if the write still cannot fit. Replaying an existing AOF preserves its data even when you lower the budget. While the recovered dataset is over budget, reads, deletes, and replacements that use the same amount of space or less are still available.
+
 ## Build and test
 
 From the repository root:

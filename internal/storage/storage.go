@@ -30,6 +30,7 @@ type Entry struct {
 	ExpiresAt int64 // Unix nano, 0 means no expiry
 	Version   uint64
 	expiry    *deadline
+	bytes     uint64
 }
 
 // DB represents an in-memory database.
@@ -37,6 +38,7 @@ type DB struct {
 	mu        sync.RWMutex
 	data      map[string]*Entry
 	deadlines deadlineQueue
+	usedBytes uint64
 }
 
 // New creates a new in-memory database.
@@ -70,15 +72,16 @@ func (db *DB) Set(key string, value Value) {
 
 	entry, exists := db.data[key]
 	if !exists {
-		db.data[key] = &Entry{
-			Value:   value,
-			Version: 1,
-		}
+		entry = &Entry{}
+		db.data[key] = entry
 	} else {
-		entry.Value = value
 		db.setDeadlineLocked(key, entry, 0)
-		entry.Version++
 	}
+	db.usedBytes -= entry.bytes
+	entry.Value = value
+	entry.bytes = entryBytes(key, value.Data)
+	entry.Version++
+	db.usedBytes += entry.bytes
 }
 
 // Delete removes a key from the database.
