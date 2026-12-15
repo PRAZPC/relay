@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+
+	"github.com/relayproj/relay/internal/eviction"
 )
 
 // Config holds the main configuration for Relay.
@@ -209,8 +211,8 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("invalid role %q, must be one of: standalone, primary, replica", c.Role)
 	}
 
-	if c.EvictionPolicy != "noeviction" {
-		return fmt.Errorf("unsupported eviction_policy %q: use noeviction", c.EvictionPolicy)
+	if !eviction.EvictionPolicy(c.EvictionPolicy).Valid() {
+		return fmt.Errorf("unsupported eviction_policy %q", c.EvictionPolicy)
 	}
 
 	return nil

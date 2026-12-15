@@ -3,6 +3,8 @@ package storage
 import (
 	"testing"
 	"time"
+
+	"github.com/relayproj/relay/internal/eviction"
 )
 
 func TestStringBudgetReclaimsExpiredKeysBeforeRejecting(t *testing.T) {
@@ -17,7 +19,7 @@ func TestStringBudgetReclaimsExpiredKeysBeforeRejecting(t *testing.T) {
 	db.Set("c", value)
 
 	limit := uint64(3*entryOverhead + len("avcvdvalue"))
-	if !db.CanSetString("d", "value", limit, now) {
+	if _, ok := db.PlanStringWrite("d", "value", limit, now, eviction.POLICY_NO_EVICTION); !ok {
 		t.Fatal("write should fit after reclaiming one expired entry")
 	}
 	if db.data["a"] != nil && db.data["b"] != nil {

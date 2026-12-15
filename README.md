@@ -45,7 +45,19 @@ The sync policy is `always`. Existing configurations with `everysec` also sync e
 
 Set `RELAY_MAX_MEMORY_BYTES` or the JSON `max_memory_bytes` field to a positive byte count. The default is 512 MiB. Each stored string is charged its key length, value length, and 64 bytes of estimated overhead. This budget covers the dataset. The Go runtime, connection buffers, and disk files have separate resource costs.
 
-Relay supports the `noeviction` policy. It reclaims expired keys when a growing write needs space and returns `ERR memory limit exceeded` if the write still cannot fit. Replaying an existing AOF preserves its data even when you lower the budget. While the recovered dataset is over budget, reads, deletes, and replacements that use the same amount of space or less are still available.
+Set `RELAY_EVICTION_POLICY` or the JSON `eviction_policy` field to choose a policy. Relay reclaims expired keys first under every policy.
+
+| Policy | Live keys eligible for eviction | Selection order |
+|---|---|---|
+| `noeviction` (default) | None | A write that still cannot fit returns `ERR memory limit exceeded`. |
+| `allkeys-lru` | All keys except the key being written | Least recently accessed first. |
+| `volatile-lru` | Keys with a deadline, except the key being written | Least recently accessed first. |
+| `allkeys-lfu` | All keys except the key being written | Fewest accesses first, then least recently accessed. |
+| `volatile-lfu` | Keys with a deadline, except the key being written | Fewest accesses first, then least recently accessed. |
+
+Successful `GET` and `SET` commands count as accesses. AOF replay reconstructs write accesses, while read accesses are lost on restart. Under pressure, Relay scans eligible keys and sorts them for the selected policy. If the eligible keys cannot free enough room, the write fails and those live keys are preserved.
+
+Relay records the write and its evictions together in the AOF. Replay applies the recorded evictions regardless of the current policy. Relay versions without eviction support cannot open an AOF containing an eviction record. Lowering the budget preserves existing data. While a recovered dataset is over budget, reads, deletes, and replacements that use the same amount of space or less remain available. Expiration and deletes can bring usage back within the budget.
 
 ## Build and test
 

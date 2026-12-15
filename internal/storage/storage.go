@@ -3,6 +3,7 @@ package storage
 
 import (
 	"errors"
+	"math"
 	"sync"
 	"time"
 )
@@ -31,14 +32,17 @@ type Entry struct {
 	Version   uint64
 	expiry    *deadline
 	bytes     uint64
+	lastUsed  uint64
+	accesses  uint64
 }
 
 // DB represents an in-memory database.
 type DB struct {
-	mu        sync.RWMutex
-	data      map[string]*Entry
-	deadlines deadlineQueue
-	usedBytes uint64
+	mu             sync.RWMutex
+	data           map[string]*Entry
+	deadlines      deadlineQueue
+	usedBytes      uint64
+	accessSequence uint64
 }
 
 // New creates a new in-memory database.
@@ -53,16 +57,29 @@ func (db *DB) Get(key string) (Value, bool, error) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
-	entry, ok := db.data[key]
-	if !ok {
+	entry := db.liveEntryLocked(key)
+	if entry == nil {
 		return Value{}, false, nil
 	}
-	if expired(entry, time.Now()) {
-		db.deleteLocked(key, entry)
-		return Value{}, false, nil
-	}
-
+	db.recordAccessLocked(entry)
 	return entry.Value, true, nil
+}
+
+func (db *DB) liveEntryLocked(key string) *Entry {
+	entry := db.data[key]
+	if entry != nil && expired(entry, time.Now()) {
+		db.deleteLocked(key, entry)
+		return nil
+	}
+	return entry
+}
+
+func (db *DB) recordAccessLocked(entry *Entry) {
+	db.accessSequence++
+	entry.lastUsed = db.accessSequence
+	if entry.accesses < math.MaxUint64 {
+		entry.accesses++
+	}
 }
 
 // Set stores a value by key.
@@ -82,6 +99,7 @@ func (db *DB) Set(key string, value Value) {
 	entry.bytes = entryBytes(key, value.Data)
 	entry.Version++
 	db.usedBytes += entry.bytes
+	db.recordAccessLocked(entry)
 }
 
 // Delete removes a key from the database.
@@ -99,8 +117,9 @@ func (db *DB) Delete(key string) bool {
 
 // Exists checks if a key exists (and is not expired).
 func (db *DB) Exists(key string) bool {
-	_, exists, _ := db.Get(key)
-	return exists
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	return db.liveEntryLocked(key) != nil
 }
 
 // Type returns the type of a key.
