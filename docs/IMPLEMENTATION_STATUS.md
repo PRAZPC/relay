@@ -17,19 +17,19 @@ These are code and repository foundations. Most packages do not yet have integra
 
 ## Working single-node command path
 
-The TCP server parses array-of-bulk-string commands, runs them against one in-memory database, and sends protocol responses. It supports basic string and key operations plus the [key expiration commands](protocol.md#key-expiration). Requests are handled serially per connection, which preserves reply order for pipelined requests. The server applies read/write deadlines, returns errors for malformed commands, and closes active connections during shutdown.
+The TCP server parses array-of-bulk-string commands, runs them against one in-memory database, and sends protocol responses. It supports basic string and key operations, [collections](protocol.md#collections), and [key expiration](protocol.md#key-expiration). Requests are handled serially per connection, which preserves reply order for pipelined requests. The server applies read/write deadlines, returns errors for malformed commands, and closes active connections during shutdown.
 
-The server syncs writes and expiration changes to an append-only file by default and replays it before accepting clients. Transactions and additional data structures are planned. The interactive CLI uses whitespace splitting, so use command-line arguments or a protocol client for values containing spaces.
+The server syncs writes and expiration changes to an append-only file by default and replays it before accepting clients. The interactive CLI uses whitespace splitting, so use command-line arguments or a protocol client for values containing spaces.
 
 ## Not working end to end yet
 
 | Area | Current state | Work needed |
 |---|---|---|
 | TCP server | Supports the current single-node command set and pipelined requests. | Add configurable limits/timeouts and broader operational coverage. |
-| Command engine | Supports basic string, key, and expiration commands. | Expand the command matrix and document command semantics. |
-| Data store | String commands are available over TCP; other data-structure packages are not. | Add network commands and integration tests for each type. |
-| Expiration and eviction | TTL commands work over TCP. Relay removes expired keys during access and through bounded background cleanup. The `noeviction` policy enforces the configured string dataset budget. | Implement policies that evict live keys. |
-| Persistence | Synced AOF writes and startup replay cover string writes, deletes, and absolute expiration deadlines. | Implement snapshot recovery and log compaction. |
+| Command engine | Supports basic string, key, expiration, and collection commands over TCP. | Expand string command coverage. |
+| Data store | Strings, lists, sets, hashes, and sorted sets are available over TCP. | Improve large collection operations. |
+| Expiration and eviction | TTL commands work over TCP. Relay removes expired keys during access and through bounded background cleanup. The dataset budget supports `noeviction`, LRU, and LFU, including policies limited to keys with deadlines. | Measure accounting and eviction behavior on larger datasets. |
+| Persistence | Synced AOF writes and startup replay cover strings, collections, deletes, expiration deadlines, and evictions. Compaction replaces mutation history with a snapshot and recovery replays later writes. | Measure compaction pauses on larger datasets. |
 | Replication | Replication package exists. | Connect it to writes and node startup; test reconnect, offsets, and failure behavior. |
 | Pub/Sub and transactions | Separate modules exist. | Integrate with per-client server state and verify concurrency/semantics. |
 | Cluster | Slot calculation and state types exist. | Implement routing, migration with key transfer, and multi-node tests. |
@@ -51,7 +51,7 @@ Parser, storage, CLI, command engine, AOF, and TCP server integration tests exis
 
 ## Current focus
 
-**Milestone 2, single-node correctness and durability, is in progress.** The basic TCP command set and expiration deadlines survive restart. Relay enforces the string dataset budget with `noeviction`. Additional data types, eviction policies, snapshot recovery, and compaction remain.
+**Milestone 2, single-node correctness and durability, is in progress.** Relay recovers string and collection data, expiration deadlines, and write-triggered evictions from a snapshot and its later writes. Expanded string commands and performance work remain.
 
 **Milestone 3, contributor and merge workflow, is in progress.** The CI, Dependabot, ownership, conduct, and Copilot guidance are in place. GitHub branch rules and security settings are tracked in the roadmap.
 

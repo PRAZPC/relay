@@ -34,6 +34,10 @@ func TestLoadMemoryBudget(t *testing.T) {
 	}
 	t.Setenv("RELAY_MAX_MEMORY_BYTES", "66")
 	t.Setenv("RELAY_EVICTION_POLICY", "allkeys-lru")
+	if _, err := Load(); err != nil {
+		t.Fatalf("load allkeys-lru policy: %v", err)
+	}
+	t.Setenv("RELAY_EVICTION_POLICY", "unknown")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "unsupported eviction_policy") {
 		t.Fatalf("unsupported eviction policy error = %v", err)
 	}

@@ -14,9 +14,9 @@ This roadmap is forward-looking. It does not claim that a phase is complete mere
 
 - Complete for `SET` and `DEL`: synced append-only writes, startup replay, process-kill recovery, incomplete-tail recovery, and corruption checks.
 - Complete key expiration with `EXPIRE`, `PEXPIRE`, `TTL`, `PTTL`, and `PERSIST`, bounded cleanup, and TTL recovery.
-- Enforce the configured string dataset budget with `noeviction`.
-- Implement LRU and LFU eviction policies and expose the remaining data types.
-- Add snapshot recovery and append-only log compaction.
+- Enforce the dataset budget with `noeviction`, LRU, and LFU, including policies limited to keys with deadlines.
+- Expose lists, sets, hashes, and sorted sets with durable writes and TTL support.
+- Recover live snapshots and compact the append-only log on demand or automatically.
 
 ### 3. Contributor and merge workflow — In progress
 
