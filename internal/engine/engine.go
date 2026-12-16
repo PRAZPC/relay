@@ -54,6 +54,14 @@ func (e *Engine) Execute(command string, args []string) (protocol.Frame, error) 
 		return protocol.Frame{Type: '+', Value: []byte("PONG")}, nil
 	case "SET", "DEL":
 		return e.mutate(command, args)
+	case "COMPACT":
+		if len(args) != 0 {
+			return protocol.Frame{}, wrongArity(command)
+		}
+		if err := e.compactCommand(); err != nil {
+			return protocol.Frame{}, err
+		}
+		return protocol.Frame{Type: '+', Value: []byte("OK")}, nil
 	case "EXPIRE", "PEXPIRE", "PERSIST":
 		return e.changeExpiration(command, args)
 	case "TTL", "PTTL":

@@ -15,7 +15,15 @@ var errPersistenceWrite = errors.New("persistence write failed")
 // OpenEngine restores an engine from its append-only log.
 func OpenEngine(path string) (*Engine, error) {
 	engine := NewEngine()
-	aof, err := persistence.OpenAOF(path, maxAOFRecordBytes, engine.replayMutation)
+	var snapshot snapshotReplay
+	aof, err := persistence.OpenAOFChecked(path, maxAOFRecordBytes, func(payload []byte) error {
+		return snapshot.apply(engine, payload)
+	}, func() error {
+		if snapshot.active {
+			return errors.New("incomplete AOF checkpoint")
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}

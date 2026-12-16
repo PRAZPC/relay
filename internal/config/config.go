@@ -4,9 +4,11 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/relayproj/relay/internal/eviction"
 )
@@ -200,6 +202,10 @@ func (c *Config) Validate() error {
 	}
 	if c.Persistence.AOFEnabled && c.Persistence.AOFSync != "always" && c.Persistence.AOFSync != "everysec" {
 		return fmt.Errorf("invalid persistence.aof_fsync %q: use always", c.Persistence.AOFSync)
+	}
+	interval := int64(c.Persistence.SnapshotIntervalSeconds)
+	if interval < 0 || interval > math.MaxInt64/int64(time.Second) {
+		return fmt.Errorf("persistence.snapshot_interval_seconds is out of range")
 	}
 
 	validRoles := map[string]bool{

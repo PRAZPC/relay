@@ -63,15 +63,22 @@ func (s *Server) Run(ctx context.Context) (runErr error) {
 	}
 	db.ConfigureMemory(s.cfg.MaxMemoryBytes, eviction.EvictionPolicy(s.cfg.EvictionPolicy))
 	defer func() { runErr = errors.Join(runErr, db.Close()) }()
-	expiryCtx, stopExpiry := context.WithCancel(ctx)
+	maintenanceCtx, stopMaintenance := context.WithCancel(ctx)
 	expiryDone := make(chan struct{})
 	go func() {
 		defer close(expiryDone)
-		db.RunExpiration(expiryCtx)
+		db.RunExpiration(maintenanceCtx)
+	}()
+	compactionDone := make(chan struct{})
+	go func() {
+		defer close(compactionDone)
+		db.RunCompaction(maintenanceCtx, time.Duration(s.cfg.Persistence.SnapshotIntervalSeconds)*time.Second,
+			s.cfg.Persistence.AOFRewriteThresholdBytes)
 	}()
 	defer func() {
-		stopExpiry()
+		stopMaintenance()
 		<-expiryDone
+		<-compactionDone
 	}()
 
 	s.mu.Lock()

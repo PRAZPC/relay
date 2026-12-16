@@ -29,7 +29,7 @@ The server syncs writes and expiration changes to an append-only file by default
 | Command engine | Supports basic string, key, expiration, and collection commands over TCP. | Expand string command coverage. |
 | Data store | Strings, lists, sets, hashes, and sorted sets are available over TCP. | Improve large collection operations. |
 | Expiration and eviction | TTL commands work over TCP. Relay removes expired keys during access and through bounded background cleanup. The dataset budget supports `noeviction`, LRU, and LFU, including policies limited to keys with deadlines. | Measure accounting and eviction behavior on larger datasets. |
-| Persistence | Synced AOF writes and startup replay cover strings, collections, deletes, expiration deadlines, and evictions recorded with their triggering writes. | Implement snapshot recovery and log compaction. |
+| Persistence | Synced AOF writes and startup replay cover strings, collections, deletes, expiration deadlines, and evictions. Compaction replaces mutation history with a snapshot and recovery replays later writes. | Measure compaction pauses on larger datasets. |
 | Replication | Replication package exists. | Connect it to writes and node startup; test reconnect, offsets, and failure behavior. |
 | Pub/Sub and transactions | Separate modules exist. | Integrate with per-client server state and verify concurrency/semantics. |
 | Cluster | Slot calculation and state types exist. | Implement routing, migration with key transfer, and multi-node tests. |
@@ -51,7 +51,7 @@ Parser, storage, CLI, command engine, AOF, and TCP server integration tests exis
 
 ## Current focus
 
-**Milestone 2, single-node correctness and durability, is in progress.** String and collection writes, expiration deadlines, and write-triggered evictions survive restart. Snapshot recovery and compaction remain.
+**Milestone 2, single-node correctness and durability, is in progress.** Relay recovers string and collection data, expiration deadlines, and write-triggered evictions from a snapshot and its later writes. Expanded string commands and performance work remain.
 
 **Milestone 3, contributor and merge workflow, is in progress.** The CI, Dependabot, ownership, conduct, and Copilot guidance are in place. GitHub branch rules and security settings are tracked in the roadmap.
 

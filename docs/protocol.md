@@ -45,6 +45,10 @@ Bulk strings are length-prefixed, so their payload can contain any byte sequence
 | `$-1` | Null bulk string | `$-1\r\n` |
 | `*-1` | Null array (only if needed) | `*-1\r\n` |
 
+## Compaction
+
+`COMPACT` takes no arguments and returns `OK` when Relay has replaced the append-only log with a snapshot of the live dataset. It requires AOF persistence and pauses database operations while the replacement is written and synced.
+
 ## Collections
 
 | Type | Commands |

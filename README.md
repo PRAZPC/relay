@@ -4,7 +4,7 @@ Relay is a Go project for building an in-memory key-value server inspired by Red
 
 ## Status
 
-Relay is under development. The single-node TCP server stores data in memory and recovers acknowledged writes from an append-only file (AOF). Snapshots, replication, Pub/Sub, transactions, clustering, and the dashboard are planned.
+Relay is under development. The single-node TCP server stores data in memory and recovers acknowledged writes from an append-only file (AOF). Replication, Pub/Sub, transactions, clustering, and the dashboard are planned.
 
 ## Run Relay
 
@@ -46,7 +46,13 @@ Relay creates `data/relay-1/relay.aof` by default. Restart with the same data di
 
 Writes sync to disk before Relay applies them and replies. Expiration deadlines are stored as absolute times, so time spent offline counts toward the TTL. Relay can replay a complete mutation that reached disk just before a crash, even if the client did not receive its reply. Recovery discards an incomplete final record and fails startup on a complete invalid record. If an append or sync fails, Relay rejects further writes until restart and logs the storage error. If rollback also fails, the outcome of the failed write can remain uncertain until recovery.
 
-The sync policy is `always`. Existing configurations with `everysec` also sync each write. Older AOF files can be replayed by this version. AOF files containing collection writes require a version that supports collections. The AOF grows with each write, including deletes. Snapshot recovery and log compaction are future milestones.
+The sync policy is `always`. Existing configurations with `everysec` also sync each write. This version can replay existing AOF files. Once you compact a log, reopening it requires a Relay version with snapshot support.
+
+### Snapshot recovery and compaction
+
+Run `go run ./cmd/relay-cli 127.0.0.1:7000 COMPACT` to replace the mutation history with a snapshot of the live dataset. Later writes append to the same file. Startup restores the snapshot and replays those writes. The snapshot preserves data types, binary values, and absolute expiration deadlines.
+
+Automatic compaction uses the JSON `persistence.snapshot_interval_seconds` and `persistence.aof_rewrite_threshold_bytes` settings. The defaults are 300 seconds and 64 MiB of log growth since the last compaction in the current process. Either trigger can start compaction when the log has writes. Set a trigger to zero to disable it. Compaction pauses database operations while it writes and syncs a replacement file in the data directory.
 
 ## Dataset memory budget
 
