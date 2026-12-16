@@ -84,6 +84,15 @@ func (db *DB) recordAccessLocked(entry *Entry) {
 
 // Set stores a value by key.
 func (db *DB) Set(key string, value Value) {
+	db.set(key, value, false)
+}
+
+// SetKeepingExpiration replaces a value while retaining its existing deadline.
+func (db *DB) SetKeepingExpiration(key string, value Value) {
+	db.set(key, value, true)
+}
+
+func (db *DB) set(key string, value Value, keepExpiration bool) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
@@ -91,7 +100,7 @@ func (db *DB) Set(key string, value Value) {
 	if !exists {
 		entry = &Entry{}
 		db.data[key] = entry
-	} else {
+	} else if !keepExpiration {
 		db.setDeadlineLocked(key, entry, 0)
 	}
 	db.usedBytes -= entry.bytes
@@ -124,11 +133,13 @@ func (db *DB) Exists(key string) bool {
 
 // Type returns the type of a key.
 func (db *DB) Type(key string) string {
-	value, exists, _ := db.Get(key)
-	if !exists {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	entry := db.liveEntryLocked(key)
+	if entry == nil {
 		return "none"
 	}
-	return value.Type.String()
+	return entry.Value.Type.String()
 }
 
 // DBSize returns the number of keys in the database.

@@ -58,6 +58,13 @@ func (e *Engine) Execute(command string, args []string) (protocol.Frame, error) 
 		return e.changeExpiration(command, args)
 	case "TTL", "PTTL":
 		return e.readTTL(command, args)
+	case "TYPE":
+		if len(args) != 1 {
+			return protocol.Frame{}, wrongArity(command)
+		}
+		e.mu.RLock()
+		defer e.mu.RUnlock()
+		return protocol.Frame{Type: '+', Value: []byte(e.db.Type(args[0]))}, nil
 	case "GET":
 		if len(args) != 1 {
 			return protocol.Frame{}, wrongArity("GET")
@@ -86,6 +93,9 @@ func (e *Engine) Execute(command string, args []string) (protocol.Frame, error) 
 		}
 		return integer(count), nil
 	default:
+		if spec, ok := collectionCommands[command]; ok {
+			return e.executeCollection(command, args, spec)
+		}
 		return protocol.Frame{}, fmt.Errorf("unknown command '%s'", command)
 	}
 }

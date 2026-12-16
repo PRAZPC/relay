@@ -23,7 +23,7 @@ func (e *Engine) setString(args []string) (protocol.Frame, error) {
 	var victims []string
 	if e.maxMemoryBytes > 0 {
 		var ok bool
-		victims, ok = e.db.PlanStringWrite(key, value, e.maxMemoryBytes, time.Now(), e.evictionPolicy)
+		victims, ok = e.db.PlanWrite(key, value, e.maxMemoryBytes, time.Now(), e.evictionPolicy)
 		if !ok {
 			return protocol.Frame{}, errMemoryLimit
 		}
@@ -70,18 +70,9 @@ func appendEvictionField(record []byte, field string) []byte {
 }
 
 func (e *Engine) replayEvictionWrite(payload []byte) error {
-	var fields []string
-	for len(payload) > 0 {
-		if len(payload) < 4 {
-			return errors.New("truncated eviction record length")
-		}
-		length := binary.BigEndian.Uint32(payload[:4])
-		payload = payload[4:]
-		if length > protocol.MaxBulkBytes || length > uint32(len(payload)) {
-			return errors.New("invalid eviction record field length")
-		}
-		fields = append(fields, string(payload[:length]))
-		payload = payload[length:]
+	fields, err := decodeAOFFields(payload)
+	if err != nil {
+		return err
 	}
 	if len(fields) < 3 {
 		return errors.New("eviction record requires a key, value, and at least one victim")
@@ -94,4 +85,21 @@ func (e *Engine) replayEvictionWrite(payload []byte) error {
 	}
 	e.applyEvictionWrite(key, value, victims)
 	return nil
+}
+
+func decodeAOFFields(payload []byte) ([]string, error) {
+	var fields []string
+	for len(payload) > 0 {
+		if len(payload) < 4 {
+			return nil, errors.New("truncated AOF field length")
+		}
+		length := binary.BigEndian.Uint32(payload[:4])
+		payload = payload[4:]
+		if length > protocol.MaxBulkBytes || length > uint32(len(payload)) {
+			return nil, errors.New("invalid AOF field length")
+		}
+		fields = append(fields, string(payload[:length]))
+		payload = payload[length:]
+	}
+	return fields, nil
 }

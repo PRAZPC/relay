@@ -130,10 +130,10 @@ func (z *ZSetCmds) ZRank(key string, member string) (int, bool, error) {
 		return -1, false, nil
 	}
 
-	// Count members with lower score
+	// Match range ordering for members that share a score.
 	rank := 0
-	for _, s := range m {
-		if s < score {
+	for name, s := range m {
+		if s < score || (s == score && name < member) {
 			rank++
 		}
 	}

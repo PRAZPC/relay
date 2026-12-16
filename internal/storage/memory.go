@@ -11,14 +11,34 @@ import (
 const entryOverhead = 64
 
 func entryBytes(key string, value any) uint64 {
-	text, _ := value.(string)
-	return entryOverhead + uint64(len(key)) + uint64(len(text))
+	size := uint64(entryOverhead + len(key))
+	switch data := value.(type) {
+	case string:
+		size += uint64(len(data))
+	case []string:
+		for _, item := range data {
+			size += 16 + uint64(len(item))
+		}
+	case map[string]struct{}:
+		for item := range data {
+			size += 32 + uint64(len(item))
+		}
+	case map[string]string:
+		for field, value := range data {
+			size += 48 + uint64(len(field)) + uint64(len(value))
+		}
+	case map[string]float64:
+		for item := range data {
+			size += 40 + uint64(len(item))
+		}
+	}
+	return size
 }
 
-// PlanStringWrite checks the budget before the write is recorded. It may
+// PlanWrite checks the budget before the write is recorded. It may
 // reclaim expired keys but only selects live victims. The caller must
 // serialize planning, logging, and applying the write.
-func (db *DB) PlanStringWrite(key, value string, limit uint64, now time.Time, policy eviction.EvictionPolicy) ([]string, bool) {
+func (db *DB) PlanWrite(key string, value any, limit uint64, now time.Time, policy eviction.EvictionPolicy) ([]string, bool) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 

@@ -59,6 +59,9 @@ func (e *Engine) replayMutation(payload []byte) error {
 	if len(payload) > 0 && payload[0] == evictionRecordTag {
 		return e.replayEvictionWrite(payload[1:])
 	}
+	if len(payload) > 0 && payload[0] == collectionRecordTag {
+		return e.replayCollectionWrite(payload[1:])
+	}
 	parser := protocol.NewParser(bytes.NewReader(payload))
 	frame, err := parser.ParseNext()
 	if err != nil {
