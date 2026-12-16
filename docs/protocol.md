@@ -45,6 +45,21 @@ Bulk strings are length-prefixed, so their payload can contain any byte sequence
 | `$-1` | Null bulk string | `$-1\r\n` |
 | `*-1` | Null array (only if needed) | `*-1\r\n` |
 
+## Collections
+
+| Type | Commands |
+|---|---|
+| List | `LPUSH key value [value ...]`, `RPUSH key value [value ...]`, `LPOP key [count]`, `RPOP key [count]`, `LRANGE key start stop`, `LLEN key` |
+| Set | `SADD key member [member ...]`, `SREM key member [member ...]`, `SISMEMBER key member`, `SMEMBERS key`, `SCARD key` |
+| Hash | `HSET key field value [field value ...]`, `HGET key field`, `HMGET key field [field ...]`, `HGETALL key`, `HDEL key field [field ...]`, `HEXISTS key field`, `HLEN key` |
+| Sorted set | `ZADD key score member [score member ...]`, `ZREM key member [member ...]`, `ZSCORE key member`, `ZRANK key member`, `ZRANGE key start stop [WITHSCORES]`, `ZCARD key` |
+
+`TYPE key` returns `string`, `list`, `set`, `hash`, `zset`, or `none`. A collection command on a key of a different type returns an error. Insertion creates missing collections. Removing their last element removes the key. Updating an existing collection preserves its expiration deadline. `SET` replaces any type with a string and clears its deadline.
+
+Pushes return the new length. Adds and deletes return the number of newly added or removed items. Membership checks return `1` or `0`. Single pops and missing field, score, or rank lookups return a null bulk string when no result exists. Pops with a count return an array in removal order. Range indices are zero-based and inclusive, with negative indices measured from the end.
+
+`SMEMBERS` sorts members by byte order. `HGETALL` returns alternating fields and values, sorted by field. `HMGET` follows request order and returns nulls for missing fields. Sorted sets order by finite score, then by member bytes. `ZSCORE` returns a bulk string, `ZRANK` returns the zero-based integer rank, and `WITHSCORES` returns alternating members and scores. Array replies that exceed protocol limits return an error. Use smaller ranges or pop counts for large lists and sorted sets.
+
 ## Key expiration
 
 | Command | Result |

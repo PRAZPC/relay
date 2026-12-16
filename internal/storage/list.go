@@ -2,7 +2,40 @@ package storage
 
 import (
 	"errors"
+	"slices"
 )
+
+// Pop removes up to count items and returns them in removal order.
+func (l *ListCmds) Pop(key string, count int, fromRight bool) ([]string, error) {
+	value, exists, err := l.db.Get(key)
+	if err != nil || !exists {
+		return nil, err
+	}
+	list, ok := value.Data.([]string)
+	if !ok {
+		return nil, ErrWrongType
+	}
+	count = min(count, len(list))
+	if count <= 0 {
+		return nil, nil
+	}
+	var removed, remaining []string
+	if fromRight {
+		split := len(list) - count
+		removed = slices.Clone(list[split:])
+		slices.Reverse(removed)
+		remaining = list[:split]
+	} else {
+		removed = list[:count]
+		remaining = list[count:]
+	}
+	if len(remaining) == 0 {
+		l.db.Delete(key)
+	} else {
+		l.db.SetKeepingExpiration(key, Value{Type: TypeList, Data: slices.Clone(remaining)})
+	}
+	return removed, nil
+}
 
 // ListCmds provides list commands for the storage engine.
 type ListCmds struct {

@@ -1,18 +1,44 @@
 package storage
 
-import "time"
+import (
+	"sort"
+	"time"
+
+	"github.com/relayproj/relay/internal/eviction"
+)
 
 // entryOverhead is a fixed dataset charge per stored key, in bytes.
 const entryOverhead = 64
 
 func entryBytes(key string, value any) uint64 {
-	text, _ := value.(string)
-	return entryOverhead + uint64(len(key)) + uint64(len(text))
+	size := uint64(entryOverhead + len(key))
+	switch data := value.(type) {
+	case string:
+		size += uint64(len(data))
+	case []string:
+		for _, item := range data {
+			size += 16 + uint64(len(item))
+		}
+	case map[string]struct{}:
+		for item := range data {
+			size += 32 + uint64(len(item))
+		}
+	case map[string]string:
+		for field, value := range data {
+			size += 48 + uint64(len(field)) + uint64(len(value))
+		}
+	case map[string]float64:
+		for item := range data {
+			size += 40 + uint64(len(item))
+		}
+	}
+	return size
 }
 
-// CanSetString checks the budget before a string write is recorded. It can
-// reclaim expired keys. The caller must serialize this check with the write.
-func (db *DB) CanSetString(key, value string, limit uint64, now time.Time) bool {
+// PlanWrite checks the budget before the write is recorded. It may
+// reclaim expired keys but only selects live victims. The caller must
+// serialize planning, logging, and applying the write.
+func (db *DB) PlanWrite(key string, value any, limit uint64, now time.Time, policy eviction.EvictionPolicy) ([]string, bool) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
@@ -27,15 +53,52 @@ func (db *DB) CanSetString(key, value string, limit uint64, now time.Time) bool 
 	size := entryBytes(key, value)
 	if size <= previous {
 		// A recovered dataset may already exceed a newly lowered budget.
-		return true
+		return nil, true
 	}
 	if size > limit {
-		return false
+		return nil, false
 	}
-	for db.usedBytes-previous > limit-size {
-		if !db.expireNextLocked(now) {
-			return false
+	for db.usedBytes-previous > limit-size && db.expireNextLocked(now) {
+	}
+	if db.usedBytes-previous <= limit-size {
+		return nil, true
+	}
+	if !policy.Allows(true) || db.usedBytes > limit {
+		// Preserve recovered keys if the configured budget was lowered.
+		return nil, false
+	}
+
+	needed := db.usedBytes - previous - (limit - size)
+	type candidate struct {
+		key   string
+		entry *Entry
+	}
+	var candidates []candidate
+	var reclaimable uint64
+	for victim, entry := range db.data {
+		if victim != key && policy.Allows(entry.ExpiresAt != 0) {
+			candidates = append(candidates, candidate{victim, entry})
+			reclaimable += entry.bytes
 		}
 	}
-	return true
+	if reclaimable < needed {
+		return nil, false
+	}
+	byFrequency := policy.ByFrequency()
+	sort.Slice(candidates, func(i, j int) bool {
+		a, b := candidates[i].entry, candidates[j].entry
+		if byFrequency && a.accesses != b.accesses {
+			return a.accesses < b.accesses
+		}
+		return a.lastUsed < b.lastUsed
+	})
+	var victims []string
+	for _, candidate := range candidates {
+		victims = append(victims, candidate.key)
+		if candidate.entry.bytes >= needed {
+			break
+		}
+		needed -= candidate.entry.bytes
+	}
+	return victims, true
 }

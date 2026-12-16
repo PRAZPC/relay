@@ -10,10 +10,12 @@ import (
 	"github.com/relayproj/relay/internal/protocol"
 )
 
+var errPersistenceWrite = errors.New("persistence write failed")
+
 // OpenEngine restores an engine from its append-only log.
 func OpenEngine(path string) (*Engine, error) {
 	engine := NewEngine()
-	aof, err := persistence.OpenAOF(path, protocol.MaxFrameBytes, engine.replayMutation)
+	aof, err := persistence.OpenAOF(path, maxAOFRecordBytes, engine.replayMutation)
 	if err != nil {
 		return nil, err
 	}
@@ -48,12 +50,18 @@ func (e *Engine) logMutation(command string, args []string) error {
 		return err
 	}
 	if _, err := e.aof.Append(payload.Bytes()); err != nil {
-		return errors.New("persistence write failed")
+		return errPersistenceWrite
 	}
 	return nil
 }
 
 func (e *Engine) replayMutation(payload []byte) error {
+	if len(payload) > 0 && payload[0] == evictionRecordTag {
+		return e.replayEvictionWrite(payload[1:])
+	}
+	if len(payload) > 0 && payload[0] == collectionRecordTag {
+		return e.replayCollectionWrite(payload[1:])
+	}
 	parser := protocol.NewParser(bytes.NewReader(payload))
 	frame, err := parser.ParseNext()
 	if err != nil {

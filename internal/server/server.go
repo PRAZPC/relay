@@ -14,6 +14,7 @@ import (
 
 	relayconfig "github.com/relayproj/relay/internal/config"
 	"github.com/relayproj/relay/internal/engine"
+	"github.com/relayproj/relay/internal/eviction"
 	"github.com/relayproj/relay/internal/protocol"
 )
 
@@ -60,7 +61,7 @@ func (s *Server) Run(ctx context.Context) (runErr error) {
 	} else {
 		db = engine.NewEngine()
 	}
-	db.SetMemoryLimit(s.cfg.MaxMemoryBytes)
+	db.ConfigureMemory(s.cfg.MaxMemoryBytes, eviction.EvictionPolicy(s.cfg.EvictionPolicy))
 	defer func() { runErr = errors.Join(runErr, db.Close()) }()
 	expiryCtx, stopExpiry := context.WithCancel(ctx)
 	expiryDone := make(chan struct{})

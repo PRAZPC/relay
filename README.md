@@ -24,7 +24,7 @@ go run ./cmd/relay-cli 127.0.0.1:7000 SET greeting "Hello Relay"
 go run ./cmd/relay-cli 127.0.0.1:7000 GET greeting
 ```
 
-Relay supports `PING`, `SET`, `GET`, `DEL`, `EXISTS`, `QUIT`, and the [key expiration commands](docs/protocol.md#key-expiration). Requests can be pipelined on a connection. The CLI's interactive mode splits input on whitespace. Use the one-shot CLI or a protocol client when a value contains spaces.
+Relay supports basic string and key operations, key expiration, [lists, sets, hashes, and sorted sets](docs/protocol.md#collections). Requests can be pipelined on a connection. The CLI's interactive mode splits input on whitespace. Use the one-shot CLI or a protocol client when a value contains spaces.
 
 Set a 60-second expiration on the greeting, then check its remaining lifetime in milliseconds.
 
@@ -33,19 +33,38 @@ go run ./cmd/relay-cli 127.0.0.1:7000 EXPIRE greeting 60
 go run ./cmd/relay-cli 127.0.0.1:7000 PTTL greeting
 ~~~
 
+Add two items to a list and read them back.
+
+~~~sh
+go run ./cmd/relay-cli 127.0.0.1:7000 RPUSH queue first second
+go run ./cmd/relay-cli 127.0.0.1:7000 LRANGE queue 0 -1
+~~~
+
 ## Restart recovery
 
 Relay creates `data/relay-1/relay.aof` by default. Restart with the same data directory to recover the database. Set `RELAY_DATA_DIR` or the JSON `data_dir` to keep separate logs for separate nodes. Only one Relay process can open a given AOF at a time. Set `RELAY_AOF_ENABLED=false` or the JSON `persistence.aof_enabled` field to `false` to start with an empty, memory-only database.
 
 Writes sync to disk before Relay applies them and replies. Expiration deadlines are stored as absolute times, so time spent offline counts toward the TTL. Relay can replay a complete mutation that reached disk just before a crash, even if the client did not receive its reply. Recovery discards an incomplete final record and fails startup on a complete invalid record. If an append or sync fails, Relay rejects further writes until restart and logs the storage error. If rollback also fails, the outcome of the failed write can remain uncertain until recovery.
 
-The sync policy is `always`. Existing configurations with `everysec` also sync each write. The AOF grows with each write, including deletes. Snapshot recovery and log compaction are future milestones.
+The sync policy is `always`. Existing configurations with `everysec` also sync each write. Older AOF files can be replayed by this version. AOF files containing collection writes require a version that supports collections. The AOF grows with each write, including deletes. Snapshot recovery and log compaction are future milestones.
 
 ## Dataset memory budget
 
-Set `RELAY_MAX_MEMORY_BYTES` or the JSON `max_memory_bytes` field to a positive byte count. The default is 512 MiB. Each stored string is charged its key length, value length, and 64 bytes of estimated overhead. This budget covers the dataset. The Go runtime, connection buffers, and disk files have separate resource costs.
+Set `RELAY_MAX_MEMORY_BYTES` or the JSON `max_memory_bytes` field to a positive byte count. The default is 512 MiB. Each key is charged 64 bytes of estimated overhead plus its key length and payload. Collection charges also include estimated overhead per item. This budget covers stored data. The Go runtime, temporary command copies, connection buffers, and disk files have separate resource costs.
 
-Relay supports the `noeviction` policy. It reclaims expired keys when a growing write needs space and returns `ERR memory limit exceeded` if the write still cannot fit. Replaying an existing AOF preserves its data even when you lower the budget. While the recovered dataset is over budget, reads, deletes, and replacements that use the same amount of space or less are still available.
+Set `RELAY_EVICTION_POLICY` or the JSON `eviction_policy` field to choose a policy. Relay reclaims expired keys first under every policy.
+
+| Policy | Live keys eligible for eviction | Selection order |
+|---|---|---|
+| `noeviction` (default) | None | A write that still cannot fit returns `ERR memory limit exceeded`. |
+| `allkeys-lru` | All keys except the key being written | Least recently accessed first. |
+| `volatile-lru` | Keys with a deadline, except the key being written | Least recently accessed first. |
+| `allkeys-lfu` | All keys except the key being written | Fewest accesses first, then least recently accessed. |
+| `volatile-lfu` | Keys with a deadline, except the key being written | Fewest accesses first, then least recently accessed. |
+
+String reads and writes and collection reads and writes count toward eviction priority. AOF replay reconstructs write accesses, while read accesses are lost on restart. Under pressure, Relay scans eligible keys and sorts them for the selected policy. If the eligible keys cannot free enough room, the write fails and those live keys are preserved.
+
+Relay records the write and its evictions together in the AOF. Replay applies the recorded evictions regardless of the current policy. Relay versions without eviction support cannot open an AOF containing an eviction record. Lowering the budget preserves existing data. While a recovered dataset is over budget, reads, deletes, and replacements that use the same amount of space or less remain available. Expiration and deletes can bring usage back within the budget.
 
 ## Build and test
 

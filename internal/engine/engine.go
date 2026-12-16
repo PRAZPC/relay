@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"sync"
-	"time"
 
+	"github.com/relayproj/relay/internal/eviction"
 	"github.com/relayproj/relay/internal/persistence"
 	"github.com/relayproj/relay/internal/protocol"
 	"github.com/relayproj/relay/internal/storage"
@@ -20,6 +20,7 @@ type Engine struct {
 	strings        *storage.StringCmds
 	aof            *persistence.AOF
 	maxMemoryBytes uint64
+	evictionPolicy eviction.EvictionPolicy
 }
 
 var errMemoryLimit = errors.New("memory limit exceeded")
@@ -30,12 +31,13 @@ func NewEngine() *Engine {
 	return &Engine{db: db, strings: storage.NewStringCmds(db)}
 }
 
-// SetMemoryLimit sets the string dataset budget after any AOF replay.
+// ConfigureMemory sets the string dataset budget and policy after AOF replay.
 // A zero budget disables enforcement for callers that do not configure a limit.
-func (e *Engine) SetMemoryLimit(bytes uint64) {
+func (e *Engine) ConfigureMemory(bytes uint64, policy eviction.EvictionPolicy) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.maxMemoryBytes = bytes
+	e.evictionPolicy = policy
 }
 
 // Execute runs a supported command and returns its protocol response frame.
@@ -56,6 +58,13 @@ func (e *Engine) Execute(command string, args []string) (protocol.Frame, error) 
 		return e.changeExpiration(command, args)
 	case "TTL", "PTTL":
 		return e.readTTL(command, args)
+	case "TYPE":
+		if len(args) != 1 {
+			return protocol.Frame{}, wrongArity(command)
+		}
+		e.mu.RLock()
+		defer e.mu.RUnlock()
+		return protocol.Frame{Type: '+', Value: []byte(e.db.Type(args[0]))}, nil
 	case "GET":
 		if len(args) != 1 {
 			return protocol.Frame{}, wrongArity("GET")
@@ -84,6 +93,9 @@ func (e *Engine) Execute(command string, args []string) (protocol.Frame, error) 
 		}
 		return integer(count), nil
 	default:
+		if spec, ok := collectionCommands[command]; ok {
+			return e.executeCollection(command, args, spec)
+		}
 		return protocol.Frame{}, fmt.Errorf("unknown command '%s'", command)
 	}
 }
@@ -95,18 +107,11 @@ func (e *Engine) mutate(command string, args []string) (protocol.Frame, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
-	if command == "SET" && e.maxMemoryBytes > 0 &&
-		!e.db.CanSetString(args[0], args[1], e.maxMemoryBytes, time.Now()) {
-		return protocol.Frame{}, errMemoryLimit
+	if command == "SET" {
+		return e.setString(args)
 	}
 	if err := e.logMutation(command, args); err != nil {
 		return protocol.Frame{}, err
-	}
-	if command == "SET" {
-		if _, err := e.strings.Set(args[0], args[1], false, false); err != nil {
-			return protocol.Frame{}, err
-		}
-		return protocol.Frame{Type: '+', Value: []byte("OK")}, nil
 	}
 	var deleted int64
 	for _, key := range args {
