@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/relayproj/relay/internal/protocol"
+	"github.com/PRAZPC/relay/internal/protocol"
 )
 
 // expireAtRecord stores a Unix nanosecond deadline in the AOF.

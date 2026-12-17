@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/relayproj/relay/internal/protocol"
-	"github.com/relayproj/relay/internal/storage"
+	"github.com/PRAZPC/relay/internal/protocol"
+	"github.com/PRAZPC/relay/internal/storage"
 )
 
 // runCollection runs a validated read against the live database or a validated
@@ -68,6 +68,8 @@ func runCollection(db *storage.DB, command string, args []string) (protocol.Fram
 		return countReply(n, err)
 	case "LRANGE", "ZRANGE":
 		return rangeReply(db, command, args)
+	case "VADD", "VGET", "VREM", "VSEARCH":
+		return runVector(db, command, args)
 	default:
 		return protocol.Frame{}, errors.New("unknown collection command")
 	}

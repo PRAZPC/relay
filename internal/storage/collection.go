@@ -25,6 +25,8 @@ func (db *DB) CopyForWrite(key string, now time.Time) (Value, bool) {
 		value.Data = maps.Clone(data)
 	case map[string]float64:
 		value.Data = maps.Clone(data)
+	case VectorIndex:
+		value.Data = maps.Clone(data)
 	}
 	return value, true
 }
@@ -39,6 +41,8 @@ func (v Value) EmptyCollection() bool {
 	case map[string]string:
 		return len(data) == 0
 	case map[string]float64:
+		return len(data) == 0
+	case VectorIndex:
 		return len(data) == 0
 	default:
 		return false

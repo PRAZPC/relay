@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/relayproj/relay/internal/eviction"
+	"github.com/PRAZPC/relay/internal/eviction"
 )
 
 func TestEvictionWriteRecoversAtomically(t *testing.T) {

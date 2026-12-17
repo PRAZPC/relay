@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/relayproj/relay/internal/protocol"
-	"github.com/relayproj/relay/internal/storage"
+	"github.com/PRAZPC/relay/internal/protocol"
+	"github.com/PRAZPC/relay/internal/storage"
 )
 
 func (e *Engine) readStrings(command string, args []string) (protocol.Frame, error) {

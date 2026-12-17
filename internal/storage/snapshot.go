@@ -15,6 +15,7 @@ type SnapshotEntry struct {
 	Set       map[string]struct{}
 	Hash      map[string]string
 	Scores    map[string]float64
+	Vectors   VectorIndex
 	ExpiresAt int64
 	Version   uint64
 	LastUsed  uint64
@@ -45,6 +46,8 @@ func (db *DB) Snapshot(now time.Time, visit func(SnapshotEntry) error) error {
 			row.Hash = value
 		case map[string]float64:
 			row.Scores = value
+		case VectorIndex:
+			row.Vectors = value
 		default:
 			return errors.New("unsupported snapshot value")
 		}
@@ -74,6 +77,27 @@ func (db *DB) RestoreSnapshot(row SnapshotEntry) error {
 			}
 		}
 		value = row.Scores
+	case TypeVector:
+		dimension := 0
+		for _, vector := range row.Vectors {
+			if dimension == 0 {
+				dimension = len(vector)
+			}
+			if len(vector) != dimension {
+				return errors.New("inconsistent snapshot vector dimensions")
+			}
+			var nonzero bool
+			for _, coordinate := range vector {
+				if math.IsNaN(coordinate) || math.IsInf(coordinate, 0) {
+					return errors.New("invalid snapshot vector coordinate")
+				}
+				nonzero = nonzero || coordinate != 0
+			}
+			if !nonzero {
+				return errors.New("invalid zero snapshot vector")
+			}
+		}
+		value = row.Vectors
 	default:
 		return errors.New("unknown snapshot value type")
 	}

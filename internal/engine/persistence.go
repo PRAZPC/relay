@@ -6,8 +6,8 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/relayproj/relay/internal/persistence"
-	"github.com/relayproj/relay/internal/protocol"
+	"github.com/PRAZPC/relay/internal/persistence"
+	"github.com/PRAZPC/relay/internal/protocol"
 )
 
 var errPersistenceWrite = errors.New("persistence write failed")
@@ -86,13 +86,16 @@ func (e *Engine) replayMutation(payload []byte) error {
 		return err
 	}
 	switch args[0] {
-	case "SET", "DEL":
-		if args[0] == "SET" && len(args) != 3 {
+	case "SET":
+		if len(args) != 3 {
 			return wrongArity("SET")
 		}
-		// The log is attached after replay, so this applies without appending.
-		_, err = e.Execute(args[0], args[1:])
-		return err
+		e.applyEvictionWrite(args[1], args[2], nil)
+	case "DEL":
+		if len(args) < 2 {
+			return wrongArity("DEL")
+		}
+		e.applyDelete(args[1:])
 	case expireAtRecord:
 		if len(args) != 3 {
 			return wrongArity(args[0])

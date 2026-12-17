@@ -1,7 +1,9 @@
 package persistence
 
 import (
+	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -31,6 +33,7 @@ type AOF struct {
 	offset        int64
 	maxRecordSize int
 	writeErr      error
+	generation    string
 }
 
 // OpenAOF locks the log and replays its records before allowing appends.
@@ -46,6 +49,10 @@ func OpenAOFChecked(path string, maxRecordSize int, apply func([]byte) error, fi
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, fmt.Errorf("creating AOF directory: %w", err)
 	}
+	generation, err := newGeneration()
+	if err != nil {
+		return nil, err
+	}
 	lock, err := openLocked(path+".lock", os.O_CREATE|os.O_RDWR)
 	if err != nil {
 		return nil, err
@@ -55,7 +62,7 @@ func OpenAOFChecked(path string, maxRecordSize int, apply func([]byte) error, fi
 		_ = lock.Close()
 		return nil, err
 	}
-	aof := &AOF{file: file, lock: lock, path: path, maxRecordSize: maxRecordSize}
+	aof := &AOF{file: file, lock: lock, path: path, maxRecordSize: maxRecordSize, generation: generation}
 	if err := aof.replay(apply, finish); err != nil {
 		_ = aof.Close()
 		return nil, fmt.Errorf("recovering AOF %q at byte %d: %w", path, aof.offset, err)
@@ -114,6 +121,14 @@ func (a *AOF) replay(apply func([]byte) error, finish func() error) error {
 		return a.trimTail()
 	}
 	return nil
+}
+
+func newGeneration() (string, error) {
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return "", fmt.Errorf("generate AOF identity: %w", err)
+	}
+	return hex.EncodeToString(id[:]), nil
 }
 
 func (a *AOF) trimTail() error {

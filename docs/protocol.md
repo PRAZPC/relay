@@ -74,11 +74,34 @@ Bulk strings are length-prefixed, so their payload can contain any byte sequence
 | Hash | `HSET key field value [field value ...]`, `HGET key field`, `HMGET key field [field ...]`, `HGETALL key`, `HDEL key field [field ...]`, `HEXISTS key field`, `HLEN key` |
 | Sorted set | `ZADD key score member [score member ...]`, `ZREM key member [member ...]`, `ZSCORE key member`, `ZRANK key member`, `ZRANGE key start stop [WITHSCORES]`, `ZCARD key` |
 
-`TYPE key` returns `string`, `list`, `set`, `hash`, `zset`, or `none`. A collection command on a key of a different type returns an error. Insertion creates missing collections. Removing their last element removes the key. Updating an existing collection preserves its expiration deadline. `SET` replaces any type with a string and clears its deadline.
+`TYPE key` returns `string`, `list`, `set`, `hash`, `zset`, `vector`, or `none`. A collection command on a key of a different type returns an error. Insertion creates missing collections. Removing their last element removes the key. Updating an existing collection preserves its expiration deadline. `SET` replaces any type with a string and clears its deadline.
 
 Pushes return the new length. Adds and deletes return the number of newly added or removed items. Membership checks return `1` or `0`. Single pops and missing field, score, or rank lookups return a null bulk string when no result exists. Pops with a count return an array in removal order. Range indices are zero-based and inclusive, with negative indices measured from the end.
 
 `SMEMBERS` sorts members by byte order. `HGETALL` returns alternating fields and values, sorted by field. `HMGET` follows request order and returns nulls for missing fields. Sorted sets order by finite score, then by member bytes. `ZSCORE` returns a bulk string, `ZRANK` returns the zero-based integer rank, and `WITHSCORES` returns alternating members and scores. Array replies that exceed protocol limits return an error. Use smaller ranges or pop counts for large lists and sorted sets.
+
+## Vectors
+
+| Command | Result |
+|---|---|
+| `VADD key member coordinate [coordinate ...]` | Adds or replaces a vector and returns `1` for a new member or `0` for a replacement. |
+| `VGET key member` | Returns coordinates in order as bulk strings, or a null bulk reply if the member is absent. |
+| `VREM key member [member ...]` | Returns the number of removed members. The key is deleted when its last member is removed. |
+| `VSEARCH key count coordinate [coordinate ...]` | Returns up to `count` alternating members and cosine scores from highest to lowest, with ties ordered by member bytes. |
+
+An index stores vectors of one dimension. Coordinates must be finite and each vector must have at least one nonzero coordinate. Search takes between 1 and 100 results, scans every member, and returns an empty array for a missing index. Writes use the same TTL, memory accounting, eviction, and recovery rules as other collections. `TYPE` returns `vector` for a vector index.
+
+~~~sh
+go run ./cmd/relay-cli 127.0.0.1:7000 VADD embeddings oak 1 0
+go run ./cmd/relay-cli 127.0.0.1:7000 VADD embeddings pine 0.8 0.2
+go run ./cmd/relay-cli 127.0.0.1:7000 VSEARCH embeddings 2 1 0
+~~~
+
+## Authentication and routing
+
+`AUTH password` authenticates the current connection when the server has a password. Successful authentication returns `OK`. An unauthenticated request receives `NOAUTH`, and a bad password receives `WRONGPASS`.
+
+In static cluster mode, `CLUSTER SLOTS` returns repeating start slot, end slot, and advertised address entries. A node returns `MOVED slot host:port` when another node owns the key's slot. Multi-key commands require matching slots and return `CROSSSLOT` when keys differ. The CLI and SDK expose the response so callers can choose the destination.
 
 ## Key expiration
 

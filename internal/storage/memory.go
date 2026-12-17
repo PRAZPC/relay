@@ -4,7 +4,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/relayproj/relay/internal/eviction"
+	"github.com/PRAZPC/relay/internal/eviction"
 )
 
 // entryOverhead is a fixed dataset charge per stored key, in bytes.
@@ -30,6 +30,10 @@ func entryBytes(key string, value any) uint64 {
 	case map[string]float64:
 		for item := range data {
 			size += 40 + uint64(len(item))
+		}
+	case VectorIndex:
+		for member, vector := range data {
+			size += 56 + uint64(len(member)) + 8*uint64(len(vector))
 		}
 	}
 	return size

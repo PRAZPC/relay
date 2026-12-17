@@ -17,6 +17,7 @@ const (
 	TypeSet
 	TypeHash
 	TypeSortedSet
+	TypeVector
 )
 
 // Value represents a stored value in the database.
@@ -43,6 +44,7 @@ type DB struct {
 	deadlines      deadlineQueue
 	usedBytes      uint64
 	accessSequence uint64
+	retainExpired  bool
 }
 
 // New creates a new in-memory database.
@@ -50,6 +52,14 @@ func New() *DB {
 	return &DB{
 		data: make(map[string]*Entry),
 	}
+}
+
+// RetainExpired keeps expired entries available to historical replication
+// writes while hiding them from reads. Set this before exposing a replica.
+func (db *DB) RetainExpired() {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	db.retainExpired = true
 }
 
 // Get retrieves a value by key. Returns false if key doesn't exist or is expired.
@@ -68,7 +78,9 @@ func (db *DB) Get(key string) (Value, bool, error) {
 func (db *DB) liveEntryLocked(key string) *Entry {
 	entry := db.data[key]
 	if entry != nil && expired(entry, time.Now()) {
-		db.deleteLocked(key, entry)
+		if !db.retainExpired {
+			db.deleteLocked(key, entry)
+		}
 		return nil
 	}
 	return entry
@@ -194,6 +206,8 @@ func (t ValueType) String() string {
 		return "hash"
 	case TypeSortedSet:
 		return "zset"
+	case TypeVector:
+		return "vector"
 	default:
 		return "unknown"
 	}

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/relayproj/relay/internal/protocol"
-	"github.com/relayproj/relay/internal/storage"
+	"github.com/PRAZPC/relay/internal/protocol"
+	"github.com/PRAZPC/relay/internal/storage"
 )
 
 type collectionCommand struct {
@@ -26,6 +26,8 @@ var collectionCommands = map[string]collectionCommand{
 	"ZADD": {min: 3, write: true, pairs: true}, "ZREM": {min: 2, write: true},
 	"ZSCORE": {min: 2, max: 2}, "ZRANK": {min: 2, max: 2},
 	"ZRANGE": {min: 3, max: 4}, "ZCARD": {min: 1, max: 1},
+	"VADD": {min: 3, write: true}, "VREM": {min: 2, write: true},
+	"VGET": {min: 2, max: 2}, "VSEARCH": {min: 3},
 }
 
 func (s collectionCommand) accepts(n int) bool {

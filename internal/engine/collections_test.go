@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/relayproj/relay/internal/eviction"
+	"github.com/PRAZPC/relay/internal/eviction"
 )
 
 func TestCollectionReplayResetsAnExpiredTarget(t *testing.T) {

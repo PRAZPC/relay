@@ -3,6 +3,9 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -10,12 +13,13 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	relayconfig "github.com/relayproj/relay/internal/config"
-	"github.com/relayproj/relay/internal/engine"
-	"github.com/relayproj/relay/internal/eviction"
-	"github.com/relayproj/relay/internal/protocol"
+	relayconfig "github.com/PRAZPC/relay/internal/config"
+	"github.com/PRAZPC/relay/internal/engine"
+	"github.com/PRAZPC/relay/internal/eviction"
+	"github.com/PRAZPC/relay/internal/protocol"
 )
 
 const (
@@ -27,12 +31,14 @@ const (
 type Server struct {
 	cfg *relayconfig.Config
 
-	mu        sync.Mutex
-	listener  net.Listener
-	clients   map[net.Conn]struct{}
-	stopped   chan struct{}
-	stopOnce  sync.Once
-	clientsWG sync.WaitGroup
+	mu           sync.Mutex
+	listener     net.Listener
+	clients      map[net.Conn]struct{}
+	stopped      chan struct{}
+	stopOnce     sync.Once
+	clientsWG    sync.WaitGroup
+	replica      atomic.Pointer[engine.Engine]
+	snapshotBusy atomic.Bool
 }
 
 // New creates a new Relay server with the given configuration.
@@ -46,14 +52,28 @@ func New(cfg *relayconfig.Config) *Server {
 
 // Run starts the server and begins accepting connections until canceled or stopped.
 func (s *Server) Run(ctx context.Context) (runErr error) {
+	if err := s.cfg.ValidateTopology(); err != nil {
+		return err
+	}
+	tlsConfig, err := s.tlsConfig()
+	if err != nil {
+		return err
+	}
+	replicaTLS, err := s.replicaTLS()
+	if err != nil {
+		return err
+	}
 	listener, err := net.Listen("tcp", s.cfg.ListenAddr)
 	if err != nil {
 		return fmt.Errorf("failed to bind to %s: %w", s.cfg.ListenAddr, err)
 	}
+	if tlsConfig != nil {
+		listener = tls.NewListener(listener, tlsConfig)
+	}
 	defer listener.Close()
 
 	var db *engine.Engine
-	if s.cfg.Persistence.AOFEnabled {
+	if s.cfg.Persistence.AOFEnabled && replicaTLS == nil {
 		db, err = engine.OpenEngine(filepath.Join(s.cfg.DataDir, "relay.aof"))
 		if err != nil {
 			return err
@@ -72,8 +92,12 @@ func (s *Server) Run(ctx context.Context) (runErr error) {
 	compactionDone := make(chan struct{})
 	go func() {
 		defer close(compactionDone)
-		db.RunCompaction(maintenanceCtx, time.Duration(s.cfg.Persistence.SnapshotIntervalSeconds)*time.Second,
-			s.cfg.Persistence.AOFRewriteThresholdBytes)
+		if replicaTLS != nil {
+			s.runReplica(maintenanceCtx, replicaTLS)
+		} else {
+			db.RunCompaction(maintenanceCtx, time.Duration(s.cfg.Persistence.SnapshotIntervalSeconds)*time.Second,
+				s.cfg.Persistence.AOFRewriteThresholdBytes)
+		}
 	}()
 	defer func() {
 		stopMaintenance()
@@ -147,6 +171,8 @@ func (s *Server) handleConnection(conn net.Conn, db *engine.Engine) {
 
 	parser := protocol.NewParser(conn)
 	encoder := protocol.NewEncoder(conn)
+	authenticated := s.cfg.Password == ""
+	credential := sha256.Sum256([]byte(s.cfg.Password))
 	for {
 		if err := conn.SetReadDeadline(time.Now().Add(readTimeout)); err != nil {
 			return
@@ -161,7 +187,32 @@ func (s *Server) handleConnection(conn net.Conn, db *engine.Engine) {
 			return
 		}
 
-		response := executeRequest(db, request)
+		args, err := protocol.CommandArgs(request)
+		var response protocol.Frame
+		if err != nil {
+			response = errorFrame("ERR " + err.Error())
+		} else {
+			args[0] = strings.ToUpper(args[0])
+			switch {
+			case args[0] == "AUTH":
+				response = handleAuth(args, credential, &authenticated, s.cfg.Password != "")
+			case !authenticated && args[0] != "QUIT":
+				response = errorFrame("NOAUTH authentication required")
+			case args[0] == "REPLSYNC":
+				switch {
+				case s.cfg.Role != "primary" || (len(args) != 1 && len(args) != 3):
+					response = errorFrame("ERR REPLSYNC requires a primary and either no arguments or a cursor")
+				case !s.snapshotBusy.CompareAndSwap(false, true):
+					response = errorFrame("BUSY replication checkpoint in progress")
+				default:
+					_ = s.serveCheckpoint(conn, encoder, db, args)
+					s.snapshotBusy.Store(false)
+					return
+				}
+			default:
+				response = s.executeNodeRequest(db, args)
+			}
+		}
 		if err := conn.SetWriteDeadline(time.Now().Add(writeTimeout)); err != nil {
 			return
 		}
@@ -171,19 +222,34 @@ func (s *Server) handleConnection(conn net.Conn, db *engine.Engine) {
 		if err := encoder.Flush(); err != nil {
 			return
 		}
-		if isQuit(request) {
+		if len(args) == 1 && args[0] == "QUIT" {
 			return
 		}
 	}
 }
 
-func executeRequest(db *engine.Engine, request protocol.Frame) protocol.Frame {
-	args, err := protocol.CommandArgs(request)
-	if err != nil {
-		return errorFrame("ERR " + err.Error())
+func (s *Server) executeNodeRequest(db *engine.Engine, args []string) protocol.Frame {
+	if response := s.clusterReply(args); response != nil {
+		return *response
 	}
+	if s.cfg.Role == "replica" {
+		if !replicaRead(args[0]) {
+			return errorFrame("READONLY replica accepts read commands")
+		}
+		switch args[0] {
+		case "PING", "QUIT":
+		default:
+			db = s.replica.Load()
+			if db == nil {
+				return errorFrame("LOADING replica is waiting for its first checkpoint")
+			}
+		}
+	}
+	return executeRequest(db, args)
+}
 
-	command := strings.ToUpper(args[0])
+func executeRequest(db *engine.Engine, args []string) protocol.Frame {
+	command := args[0]
 	if command == "QUIT" {
 		if len(args) != 1 {
 			return errorFrame("ERR wrong number of arguments for 'QUIT' command")
@@ -195,6 +261,32 @@ func executeRequest(db *engine.Engine, request protocol.Frame) protocol.Frame {
 		return errorFrame("ERR " + err.Error())
 	}
 	return response
+}
+
+func (s *Server) tlsConfig() (*tls.Config, error) {
+	if s.cfg.TLS.CertFile == "" && s.cfg.TLS.KeyFile == "" {
+		return nil, nil
+	}
+	cert, err := tls.LoadX509KeyPair(s.cfg.TLS.CertFile, s.cfg.TLS.KeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("load Relay TLS certificate: %w", err)
+	}
+	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, nil
+}
+
+func handleAuth(args []string, credential [sha256.Size]byte, authenticated *bool, required bool) protocol.Frame {
+	if len(args) != 2 {
+		return errorFrame("ERR wrong number of arguments for 'AUTH' command")
+	}
+	if !required {
+		return errorFrame("ERR authentication is disabled")
+	}
+	supplied := sha256.Sum256([]byte(args[1]))
+	*authenticated = subtle.ConstantTimeCompare(supplied[:], credential[:]) == 1
+	if !*authenticated {
+		return errorFrame("WRONGPASS invalid password")
+	}
+	return protocol.Frame{Type: '+', Value: []byte("OK")}
 }
 
 func writeFrame(encoder *protocol.Encoder, frame protocol.Frame) error {
@@ -220,11 +312,6 @@ func writeFrame(encoder *protocol.Encoder, frame protocol.Frame) error {
 
 func errorFrame(message string) protocol.Frame {
 	return protocol.Frame{Type: '-', Value: []byte(message)}
-}
-
-func isQuit(request protocol.Frame) bool {
-	return request.Type == '*' && len(request.Array) > 0 &&
-		request.Array[0].Type == '$' && strings.EqualFold(string(request.Array[0].Value), "QUIT")
 }
 
 // Stop gracefully closes the listener and active connections.

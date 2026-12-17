@@ -7,10 +7,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/relayproj/relay/internal/eviction"
-	"github.com/relayproj/relay/internal/persistence"
-	"github.com/relayproj/relay/internal/protocol"
-	"github.com/relayproj/relay/internal/storage"
+	"github.com/PRAZPC/relay/internal/eviction"
+	"github.com/PRAZPC/relay/internal/persistence"
+	"github.com/PRAZPC/relay/internal/protocol"
+	"github.com/PRAZPC/relay/internal/storage"
 )
 
 // Engine executes commands against one in-memory database.
@@ -130,13 +130,17 @@ func (e *Engine) mutate(command string, args []string) (protocol.Frame, error) {
 	if err := e.logMutation(command, args); err != nil {
 		return protocol.Frame{}, err
 	}
+	return integer(e.applyDelete(args)), nil
+}
+
+func (e *Engine) applyDelete(args []string) int64 {
 	var deleted int64
 	for _, key := range args {
 		if e.strings.Delete(key) {
 			deleted++
 		}
 	}
-	return integer(deleted), nil
+	return deleted
 }
 
 func wrongArity(command string) error {
