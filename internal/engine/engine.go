@@ -31,7 +31,7 @@ func NewEngine() *Engine {
 	return &Engine{db: db, strings: storage.NewStringCmds(db)}
 }
 
-// ConfigureMemory sets the string dataset budget and policy after AOF replay.
+// ConfigureMemory sets the dataset budget and policy after AOF replay.
 // A zero budget disables enforcement for callers that do not configure a limit.
 func (e *Engine) ConfigureMemory(bytes uint64, policy eviction.EvictionPolicy) {
 	e.mu.Lock()
@@ -52,8 +52,17 @@ func (e *Engine) Execute(command string, args []string) (protocol.Frame, error) 
 			return bulk(args[0]), nil
 		}
 		return protocol.Frame{Type: '+', Value: []byte("PONG")}, nil
-	case "SET", "DEL":
+	case "SET":
+		if len(args) != 2 {
+			return e.setWithOptions(args)
+		}
 		return e.mutate(command, args)
+	case "DEL":
+		return e.mutate(command, args)
+	case "MGET", "STRLEN":
+		return e.readStrings(command, args)
+	case "MSET", "INCR", "DECR", "APPEND":
+		return e.writeStrings(command, args)
 	case "COMPACT":
 		if len(args) != 0 {
 			return protocol.Frame{}, wrongArity(command)

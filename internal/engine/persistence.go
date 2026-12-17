@@ -70,6 +70,9 @@ func (e *Engine) replayMutation(payload []byte) error {
 	if len(payload) > 0 && payload[0] == collectionRecordTag {
 		return e.replayCollectionWrite(payload[1:])
 	}
+	if len(payload) > 0 && payload[0] == stringWriteRecordTag {
+		return e.replayStringWrite(payload[1:])
+	}
 	parser := protocol.NewParser(bytes.NewReader(payload))
 	frame, err := parser.ParseNext()
 	if err != nil {
@@ -84,6 +87,9 @@ func (e *Engine) replayMutation(payload []byte) error {
 	}
 	switch args[0] {
 	case "SET", "DEL":
+		if args[0] == "SET" && len(args) != 3 {
+			return wrongArity("SET")
+		}
 		// The log is attached after replay, so this applies without appending.
 		_, err = e.Execute(args[0], args[1:])
 		return err

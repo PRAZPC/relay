@@ -24,7 +24,7 @@ go run ./cmd/relay-cli 127.0.0.1:7000 SET greeting "Hello Relay"
 go run ./cmd/relay-cli 127.0.0.1:7000 GET greeting
 ```
 
-Relay supports basic string and key operations, key expiration, [lists, sets, hashes, and sorted sets](docs/protocol.md#collections). Requests can be pipelined on a connection. The CLI's interactive mode splits input on whitespace. Use the one-shot CLI or a protocol client when a value contains spaces.
+Relay supports [string commands](docs/protocol.md#strings), key operations, key expiration, and [lists, sets, hashes, and sorted sets](docs/protocol.md#collections). Requests can be pipelined on a connection. The CLI's interactive mode splits input on whitespace. Use the one-shot CLI or a protocol client when a value contains spaces.
 
 Set a 60-second expiration on the greeting, then check its remaining lifetime in milliseconds.
 
@@ -46,7 +46,7 @@ Relay creates `data/relay-1/relay.aof` by default. Restart with the same data di
 
 Writes sync to disk before Relay applies them and replies. Expiration deadlines are stored as absolute times, so time spent offline counts toward the TTL. Relay can replay a complete mutation that reached disk just before a crash, even if the client did not receive its reply. Recovery discards an incomplete final record and fails startup on a complete invalid record. If an append or sync fails, Relay rejects further writes until restart and logs the storage error. If rollback also fails, the outcome of the failed write can remain uncertain until recovery.
 
-The sync policy is `always`. Existing configurations with `everysec` also sync each write. This version can replay existing AOF files. Once you compact a log, reopening it requires a Relay version with snapshot support.
+The sync policy is `always`. Existing configurations with `everysec` also sync each write. This version can replay existing AOF files. Compacted logs require snapshot support. Logs with writes from the expanded string commands require a version that supports those commands.
 
 ### Snapshot recovery and compaction
 
