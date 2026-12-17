@@ -45,6 +45,22 @@ Bulk strings are length-prefixed, so their payload can contain any byte sequence
 | `$-1` | Null bulk string | `$-1\r\n` |
 | `*-1` | Null array (only if needed) | `*-1\r\n` |
 
+## Strings
+
+| Command | Reply |
+|---|---|
+| `SET key value [NX\|XX] [EX seconds\|PX milliseconds]` | `OK` on success or a null bulk string if the condition fails. |
+| `GET key` | The value or a null bulk string for a missing key. |
+| `MSET key value [key value ...]` | `OK` after writing the entire batch. The last value wins for a repeated key. |
+| `MGET key [key ...]` | An array in request order with null bulk strings for missing keys and non-string values. |
+| `INCR key`, `DECR key` | The updated signed 64-bit integer. A missing key starts at zero. Invalid numbers and overflow return an error. |
+| `APPEND key value` | The new byte length. A missing key starts as an empty string. |
+| `STRLEN key` | The byte length, or zero for a missing key. |
+
+`NX` requires an absent key and `XX` requires a live key. Use `EX` for seconds or `PX` for milliseconds. Expiration intervals for `SET` must be positive. `SET` and `MSET` replace existing values of any type and clear old deadlines unless `SET` supplies a new one. `INCR`, `DECR`, and `APPEND` preserve existing deadlines. `APPEND` rejects strings that would exceed the bulk-string limit.
+
+`MSET` checks the memory budget for the final batch. Any required evictions are recorded together with all replacements, and the keys being written are exempt from that write's eviction selection.
+
 ## Compaction
 
 `COMPACT` takes no arguments and returns `OK` when Relay has replaced the append-only log with a snapshot of the live dataset. It requires AOF persistence and pauses database operations while the replacement is written and synced.

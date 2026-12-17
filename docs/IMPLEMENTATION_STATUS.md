@@ -26,7 +26,7 @@ The server syncs writes and expiration changes to an append-only file by default
 | Area | Current state | Work needed |
 |---|---|---|
 | TCP server | Supports the current single-node command set and pipelined requests. | Add configurable limits/timeouts and broader operational coverage. |
-| Command engine | Supports basic string, key, expiration, and collection commands over TCP. | Expand string command coverage. |
+| Command engine | Supports string, key, expiration, and collection commands over TCP, including atomic string batches and conditional writes. | Implement transactions. |
 | Data store | Strings, lists, sets, hashes, and sorted sets are available over TCP. | Improve large collection operations. |
 | Expiration and eviction | TTL commands work over TCP. Relay removes expired keys during access and through bounded background cleanup. The dataset budget supports `noeviction`, LRU, and LFU, including policies limited to keys with deadlines. | Measure accounting and eviction behavior on larger datasets. |
 | Persistence | Synced AOF writes and startup replay cover strings, collections, deletes, expiration deadlines, and evictions. Compaction replaces mutation history with a snapshot and recovery replays later writes. | Measure compaction pauses on larger datasets. |
@@ -51,7 +51,7 @@ Parser, storage, CLI, command engine, AOF, and TCP server integration tests exis
 
 ## Current focus
 
-**Milestone 2, single-node correctness and durability, is in progress.** Relay recovers string and collection data, expiration deadlines, and write-triggered evictions from a snapshot and its later writes. Expanded string commands and performance work remain.
+**Milestone 2, single-node correctness and durability, is in progress.** Relay recovers strings, collections, expiration deadlines, and write-triggered evictions from snapshots and later writes. Expanded string commands use the same memory and durability guarantees. Performance work remains.
 
 **Milestone 3, contributor and merge workflow, is in progress.** The CI, Dependabot, ownership, conduct, and Copilot guidance are in place. GitHub branch rules and security settings are tracked in the roadmap.
 

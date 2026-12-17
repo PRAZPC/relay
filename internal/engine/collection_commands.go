@@ -106,7 +106,7 @@ func hashArray(hash *storage.HashCmds, command string, args []string) (protocol.
 			value, found := values[field]
 			frames = append(frames, optionalBulk(value, found))
 		}
-		return collectionArray(frames)
+		return bulkArray(frames)
 	}
 	values, err := hash.HGetAll(args[0])
 	if err != nil {
@@ -194,10 +194,10 @@ func stringsReply(values []string, err error) (protocol.Frame, error) {
 	for _, value := range values {
 		frames = append(frames, bulk(value))
 	}
-	return collectionArray(frames)
+	return bulkArray(frames)
 }
 
-func collectionArray(frames []protocol.Frame) (protocol.Frame, error) {
+func bulkArray(frames []protocol.Frame) (protocol.Frame, error) {
 	size := 3 + len(strconv.Itoa(len(frames)))
 	for _, frame := range frames {
 		if frame.Value == nil {
@@ -207,7 +207,7 @@ func collectionArray(frames []protocol.Frame) (protocol.Frame, error) {
 		}
 	}
 	if size > protocol.MaxFrameBytes {
-		return protocol.Frame{}, errors.New("collection reply exceeds protocol limits")
+		return protocol.Frame{}, errors.New("array reply exceeds protocol limits")
 	}
 	return protocol.Frame{Type: '*', Array: frames}, nil
 }
