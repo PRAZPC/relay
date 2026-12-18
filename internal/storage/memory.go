@@ -4,7 +4,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/relayproj/relay/internal/eviction"
+	"github.com/PRAZPC/relay/internal/eviction"
 )
 
 // entryOverhead is a fixed dataset charge per stored key, in bytes.
@@ -31,6 +31,10 @@ func entryBytes(key string, value any) uint64 {
 		for item := range data {
 			size += 40 + uint64(len(item))
 		}
+	case VectorIndex:
+		for member, vector := range data {
+			size += 56 + uint64(len(member)) + 8*uint64(len(vector))
+		}
 	}
 	return size
 }
@@ -39,18 +43,33 @@ func entryBytes(key string, value any) uint64 {
 // reclaim expired keys but only selects live victims. The caller must
 // serialize planning, logging, and applying the write.
 func (db *DB) PlanWrite(key string, value any, limit uint64, now time.Time, policy eviction.EvictionPolicy) ([]string, bool) {
+	return db.planWrites(map[string]uint64{key: entryBytes(key, value)}, limit, now, policy)
+}
+
+// PlanStringWrites checks the final dataset size for a batch of string values.
+func (db *DB) PlanStringWrites(pairs []string, limit uint64, now time.Time, policy eviction.EvictionPolicy) ([]string, bool) {
+	sizes := make(map[string]uint64, len(pairs)/2)
+	for i := 0; i < len(pairs); i += 2 {
+		sizes[pairs[i]] = entryBytes(pairs[i], pairs[i+1])
+	}
+	return db.planWrites(sizes, limit, now, policy)
+}
+
+func (db *DB) planWrites(sizes map[string]uint64, limit uint64, now time.Time, policy eviction.EvictionPolicy) ([]string, bool) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
-	var previous uint64
-	if entry := db.data[key]; entry != nil {
-		if expired(entry, now) {
-			db.deleteLocked(key, entry)
-		} else {
-			previous = entry.bytes
+	var previous, size uint64
+	for key, charge := range sizes {
+		size += charge
+		if entry := db.data[key]; entry != nil {
+			if expired(entry, now) {
+				db.deleteLocked(key, entry)
+			} else {
+				previous += entry.bytes
+			}
 		}
 	}
-	size := entryBytes(key, value)
 	if size <= previous {
 		// A recovered dataset may already exceed a newly lowered budget.
 		return nil, true
@@ -76,7 +95,7 @@ func (db *DB) PlanWrite(key string, value any, limit uint64, now time.Time, poli
 	var candidates []candidate
 	var reclaimable uint64
 	for victim, entry := range db.data {
-		if victim != key && policy.Allows(entry.ExpiresAt != 0) {
+		if _, replaced := sizes[victim]; !replaced && policy.Allows(entry.ExpiresAt != 0) {
 			candidates = append(candidates, candidate{victim, entry})
 			reclaimable += entry.bytes
 		}

@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/relayproj/relay/internal/protocol"
-	"github.com/relayproj/relay/internal/storage"
+	"github.com/PRAZPC/relay/internal/protocol"
+	"github.com/PRAZPC/relay/internal/storage"
 )
 
 // runCollection runs a validated read against the live database or a validated
@@ -68,6 +68,8 @@ func runCollection(db *storage.DB, command string, args []string) (protocol.Fram
 		return countReply(n, err)
 	case "LRANGE", "ZRANGE":
 		return rangeReply(db, command, args)
+	case "VADD", "VGET", "VREM", "VSEARCH":
+		return runVector(db, command, args)
 	default:
 		return protocol.Frame{}, errors.New("unknown collection command")
 	}
@@ -106,7 +108,7 @@ func hashArray(hash *storage.HashCmds, command string, args []string) (protocol.
 			value, found := values[field]
 			frames = append(frames, optionalBulk(value, found))
 		}
-		return collectionArray(frames)
+		return bulkArray(frames)
 	}
 	values, err := hash.HGetAll(args[0])
 	if err != nil {
@@ -194,10 +196,10 @@ func stringsReply(values []string, err error) (protocol.Frame, error) {
 	for _, value := range values {
 		frames = append(frames, bulk(value))
 	}
-	return collectionArray(frames)
+	return bulkArray(frames)
 }
 
-func collectionArray(frames []protocol.Frame) (protocol.Frame, error) {
+func bulkArray(frames []protocol.Frame) (protocol.Frame, error) {
 	size := 3 + len(strconv.Itoa(len(frames)))
 	for _, frame := range frames {
 		if frame.Value == nil {
@@ -207,7 +209,7 @@ func collectionArray(frames []protocol.Frame) (protocol.Frame, error) {
 		}
 	}
 	if size > protocol.MaxFrameBytes {
-		return protocol.Frame{}, errors.New("collection reply exceeds protocol limits")
+		return protocol.Frame{}, errors.New("array reply exceeds protocol limits")
 	}
 	return protocol.Frame{Type: '*', Array: frames}, nil
 }

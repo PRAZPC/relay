@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/relayproj/relay/internal/protocol"
-	"github.com/relayproj/relay/internal/storage"
+	"github.com/PRAZPC/relay/internal/protocol"
+	"github.com/PRAZPC/relay/internal/storage"
 )
 
 // An eviction write stores the replacement and its victim keys in one AOF

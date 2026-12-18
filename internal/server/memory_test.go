@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	"github.com/relayproj/relay/internal/config"
+	"github.com/PRAZPC/relay/internal/config"
 )
 
 func TestMemoryBudgetOverTCPAndAfterReplay(t *testing.T) {

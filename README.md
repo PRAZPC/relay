@@ -4,7 +4,7 @@ Relay is a Go project for building an in-memory key-value server inspired by Red
 
 ## Status
 
-Relay is under development. The single-node TCP server stores data in memory and recovers acknowledged writes from an append-only file (AOF). Replication, Pub/Sub, transactions, clustering, and the dashboard are planned.
+Relay stores data in memory and recovers acknowledged writes from an append-only file (AOF). It supports standalone nodes, read-only replicas with incremental AOF sync, and static hash-slot clusters. Pub/Sub, transactions, and the dashboard are planned.
 
 ## Run Relay
 
@@ -24,7 +24,22 @@ go run ./cmd/relay-cli 127.0.0.1:7000 SET greeting "Hello Relay"
 go run ./cmd/relay-cli 127.0.0.1:7000 GET greeting
 ```
 
-Relay supports basic string and key operations, key expiration, [lists, sets, hashes, and sorted sets](docs/protocol.md#collections). Requests can be pipelined on a connection. The CLI's interactive mode splits input on whitespace. Use the one-shot CLI or a protocol client when a value contains spaces.
+Relay supports strings, expiration, lists, sets, hashes, sorted sets, and exact cosine search over vectors. Requests can be pipelined on a connection. The CLI's interactive mode splits input on whitespace. Use the one-shot CLI or the Go SDK when a value contains spaces. [Protocol reference](docs/protocol.md)
+
+## Go client
+
+Import `github.com/PRAZPC/relay/pkg/relayclient`. Use `Dial` with a context and `Options`, then call `Ping`, `Set`, `Get`, `Del`, or `Exists`. Use `Do` for other commands. `Get` distinguishes missing keys from empty values, and the SDK returns server error replies as `CommandError`.
+
+~~~go
+client, err := relayclient.Dial(ctx, "127.0.0.1:7000", relayclient.Options{})
+if err != nil {
+    return err
+}
+defer client.Close()
+return client.Set(ctx, "greeting", []byte("Hello Relay"))
+~~~
+
+For vector examples and secure, replicated, or sharded deployments, see the [protocol reference](docs/protocol.md#vectors) and [deployment guide](docs/DEPLOYMENT.md).
 
 Set a 60-second expiration on the greeting, then check its remaining lifetime in milliseconds.
 
@@ -46,7 +61,7 @@ Relay creates `data/relay-1/relay.aof` by default. Restart with the same data di
 
 Writes sync to disk before Relay applies them and replies. Expiration deadlines are stored as absolute times, so time spent offline counts toward the TTL. Relay can replay a complete mutation that reached disk just before a crash, even if the client did not receive its reply. Recovery discards an incomplete final record and fails startup on a complete invalid record. If an append or sync fails, Relay rejects further writes until restart and logs the storage error. If rollback also fails, the outcome of the failed write can remain uncertain until recovery.
 
-The sync policy is `always`. Existing configurations with `everysec` also sync each write. This version can replay existing AOF files. Once you compact a log, reopening it requires a Relay version with snapshot support.
+The sync policy is `always`. Existing configurations with `everysec` also sync each write. This version can replay existing AOF files. Compacted logs require snapshot support. Logs with writes from the expanded string commands require a version that supports those commands.
 
 ### Snapshot recovery and compaction
 
@@ -100,4 +115,4 @@ Relay is released under the [MIT License](LICENSE). See [Contributing](docs/CONT
 
 ## Security
 
-Relay does not currently provide authentication or TLS. Do not expose it to untrusted networks or use it to store important data. Report security issues according to [SECURITY.md](SECURITY.md).
+Set `RELAY_PASSWORD` to require connection authentication. Configure a certificate and private key to use TLS. Report security issues through the [security policy](SECURITY.md).

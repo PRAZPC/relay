@@ -17,6 +17,7 @@ This roadmap is forward-looking. It does not claim that a phase is complete mere
 - Enforce the dataset budget with `noeviction`, LRU, and LFU, including policies limited to keys with deadlines.
 - Expose lists, sets, hashes, and sorted sets with durable writes and TTL support.
 - Recover live snapshots and compact the append-only log on demand or automatically.
+- Support conditional and expiring `SET`, atomic `MSET`, `MGET`, `INCR`, `DECR`, `APPEND`, and `STRLEN`.
 
 ### 3. Contributor and merge workflow — In progress
 
@@ -34,15 +35,15 @@ Dashboard CI is deferred until dashboard application source and a package lockfi
 ### 4. Complete user-facing tools
 
 - Implement the dashboard against the live admin API, or remove claims that it is available until then.
-- Verify the Go client and CLI against the running server.
+- Extend the working Go SDK and CLI as command coverage grows.
 - Make Docker build and documented Compose deployment paths work from a clean checkout.
 - Add a repeatable demo and benchmark methodology.
 
 ### 5. Distributed feature validation
 
-- Wire replication to actual writes and test synchronization, reconnect, lag, and primary failure.
+- Add lag metrics and failover to incremental replication.
 - Integrate Pub/Sub and transactions with client lifecycle and test expected semantics.
-- Implement cluster routing and key migration, including interruption and recovery behavior.
+- Add key migration and recovery to static hash-slot routing.
 - Document the consistency and availability tradeoffs before describing these features as supported.
 
 ### 6. Release readiness

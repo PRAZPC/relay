@@ -2,13 +2,15 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"strings"
+	"time"
 
-	"github.com/relayproj/relay/internal/protocol"
+	"github.com/PRAZPC/relay/internal/protocol"
+	"github.com/PRAZPC/relay/pkg/relayclient"
 )
 
 func main() {
@@ -28,30 +30,15 @@ func main() {
 }
 
 func connectAndRun(address string, args []string) {
-	conn, err := net.Dial("tcp", address)
+	client, err := dial(address)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Connection failed: %v\n", err)
 		os.Exit(1)
 	}
-	defer conn.Close()
-
-	// Send command
-	cmd := buildCommand(args)
-	encoder := protocol.NewEncoder(conn)
-	if err := encoder.WriteArray(cmd); err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to send command: %v\n", err)
-		os.Exit(1)
-	}
-	if err := encoder.Flush(); err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to flush: %v\n", err)
-		os.Exit(1)
-	}
-
-	// Read response
-	parser := protocol.NewParser(conn)
-	resp, err := parser.ParseNext()
+	defer client.Close()
+	resp, err := runCommand(client, args)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Failed to read response: %v\n", err)
+		fmt.Fprintf(os.Stderr, "(error) %v\n", err)
 		os.Exit(1)
 	}
 
@@ -65,18 +52,16 @@ func runInteractive() {
 	}
 
 	address := os.Args[2]
-	conn, err := net.Dial("tcp", address)
+	client, err := dial(address)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Connection failed: %v\n", err)
 		os.Exit(1)
 	}
-	defer conn.Close()
+	defer client.Close()
 
 	fmt.Printf("Connected to %s\n", address)
 	fmt.Println("Type commands or 'quit' to exit")
 
-	encoder := protocol.NewEncoder(conn)
-	parser := protocol.NewParser(conn)
 	scanner := bufio.NewScanner(os.Stdin)
 
 	for {
@@ -96,17 +81,7 @@ func runInteractive() {
 			continue
 		}
 
-		cmd := buildCommand(args)
-		if err := encoder.WriteArray(cmd); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to send: %v\n", err)
-			continue
-		}
-		if err := encoder.Flush(); err != nil {
-			fmt.Fprintf(os.Stderr, "Failed to flush: %v\n", err)
-			continue
-		}
-
-		resp, err := parser.ParseNext()
+		resp, err := runCommand(client, args)
 		if err != nil {
 			if err == io.EOF {
 				fmt.Println("Connection closed by server")
@@ -120,18 +95,27 @@ func runInteractive() {
 	}
 }
 
-func buildCommand(args []string) []protocol.Frame {
-	frames := make([]protocol.Frame, len(args))
-	for i, arg := range args {
-		if i == 0 {
-			arg = strings.ToUpper(arg)
+func dial(address string) (*relayclient.Client, error) {
+	options := relayclient.Options{Password: os.Getenv("RELAY_PASSWORD")}
+	if os.Getenv("RELAY_TLS") == "true" || os.Getenv("RELAY_TLS_CA_FILE") != "" {
+		tlsConfig, err := relayclient.TLSWithCA(os.Getenv("RELAY_TLS_CA_FILE"))
+		if err != nil {
+			return nil, err
 		}
-		frames[i] = protocol.Frame{
-			Type:  '$',
-			Value: []byte(arg),
-		}
+		options.TLSConfig = tlsConfig
 	}
-	return frames
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return relayclient.Dial(ctx, address, options)
+}
+
+func runCommand(client *relayclient.Client, args []string) (relayclient.Reply, error) {
+	if len(args) == 0 {
+		return relayclient.Reply{}, fmt.Errorf("a Relay command is required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return client.Do(ctx, strings.ToUpper(args[0]), args[1:]...)
 }
 
 func printResponse(resp protocol.Frame) {

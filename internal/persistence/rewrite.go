@@ -37,6 +37,10 @@ func (a *AOF) Rewrite(checkpoint func(appendRecord func([]byte) error) error) er
 	if a.lock == nil {
 		return os.ErrClosed
 	}
+	generation, err := newGeneration()
+	if err != nil {
+		return err
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(a.path), ".relay-rewrite-*")
 	if err != nil {
 		return err
@@ -79,6 +83,7 @@ func (a *AOF) Rewrite(checkpoint func(appendRecord func([]byte) error) error) er
 		replaced, replaceErr = replaceLog(tmp.Name(), a.path)
 		if replaced {
 			a.sequence, a.offset, a.rewriteOffset = sequence, offset, offset
+			a.generation = generation
 			if replaceErr != nil {
 				a.writeErr = fmt.Errorf("cannot confirm log replacement durability: %w", replaceErr)
 			}

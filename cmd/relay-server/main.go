@@ -8,8 +8,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	relayconfig "github.com/relayproj/relay/internal/config"
-	"github.com/relayproj/relay/internal/server"
+	relayconfig "github.com/PRAZPC/relay/internal/config"
+	"github.com/PRAZPC/relay/internal/server"
 )
 
 func main() {

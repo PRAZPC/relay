@@ -1,54 +1,53 @@
 package main
 
 import (
+	"context"
+	"net"
 	"testing"
+	"time"
+
+	"github.com/PRAZPC/relay/internal/protocol"
+	"github.com/PRAZPC/relay/pkg/relayclient"
 )
 
-func TestBuildCommand(t *testing.T) {
-	tests := []struct {
-		name      string
-		args      []string
-		want      int
-		wantFirst string
-		wantKey   string
-		wantValue string
-	}{
-		{
-			name:      "simple ping",
-			args:      []string{"ping"},
-			want:      1,
-			wantFirst: "PING",
-		},
-		{
-			name:      "set command",
-			args:      []string{"set", "MyKey", "Mixed Case"},
-			want:      3,
-			wantFirst: "SET",
-			wantKey:   "MyKey",
-			wantValue: "Mixed Case",
-		},
-		{
-			name: "empty args",
-			args: []string{},
-			want: 0,
-		},
+func TestRunCommandPreservesKeysAndValues(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := buildCommand(tt.args)
-			if len(got) != tt.want {
-				t.Errorf("buildCommand() returned %d frames, want %d", len(got), tt.want)
-			}
-			if tt.want > 0 && string(got[0].Value) != tt.wantFirst {
-				t.Errorf("command = %q, want %q", got[0].Value, tt.wantFirst)
-			}
-			if tt.wantKey != "" && string(got[1].Value) != tt.wantKey {
-				t.Errorf("key = %q, want %q", got[1].Value, tt.wantKey)
-			}
-			if tt.wantValue != "" && string(got[2].Value) != tt.wantValue {
-				t.Errorf("value = %q, want %q", got[2].Value, tt.wantValue)
-			}
-		})
+	defer listener.Close()
+	received := make(chan []string, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		frame, err := protocol.NewParser(conn).ParseNext()
+		if err != nil {
+			return
+		}
+		args, err := protocol.CommandArgs(frame)
+		if err != nil {
+			return
+		}
+		received <- args
+		enc := protocol.NewEncoder(conn)
+		_ = enc.WriteSimpleString("OK")
+		_ = enc.Flush()
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	client, err := relayclient.Dial(ctx, listener.Addr().String(), relayclient.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if reply, err := runCommand(client, []string{"set", "MyKey", "Mixed Case"}); err != nil || string(reply.Value) != "OK" {
+		t.Fatalf("SET = %+v, %v", reply, err)
+	}
+	args := <-received
+	if len(args) != 3 || args[0] != "SET" || args[1] != "MyKey" || args[2] != "Mixed Case" {
+		t.Fatalf("server received %q", args)
 	}
 }

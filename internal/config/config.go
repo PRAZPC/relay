@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/relayproj/relay/internal/eviction"
+	"github.com/PRAZPC/relay/internal/eviction"
 )
 
 // Config holds the main configuration for Relay.
@@ -26,7 +26,16 @@ type Config struct {
 	Protocol       ProtocolConfig    `json:"protocol"`
 	Persistence    PersistenceConfig `json:"persistence"`
 	Replication    ReplicationConfig `json:"replication"`
+	ClusterNodes   []string          `json:"cluster_nodes"`
+	ClusterAddress string            `json:"cluster_address"`
 	Logging        LoggingConfig     `json:"logging"`
+	Password       string            `json:"-"`
+	TLS            TLSConfig         `json:"tls"`
+}
+
+type TLSConfig struct {
+	CertFile string `json:"cert_file"`
+	KeyFile  string `json:"key_file"`
 }
 
 // ProtocolConfig holds protocol-specific settings.
@@ -48,9 +57,10 @@ type PersistenceConfig struct {
 
 // ReplicationConfig holds replication-related settings.
 type ReplicationConfig struct {
-	PrimaryAddr  string `json:"primary_addr"`
-	BacklogBytes int    `json:"backlog_bytes"`
-	HeartbeatMs  int    `json:"heartbeat_interval_ms"`
+	PrimaryAddr   string `json:"primary_addr"`
+	PrimaryCAFile string `json:"primary_ca_file"`
+	BacklogBytes  int    `json:"backlog_bytes"`
+	HeartbeatMs   int    `json:"heartbeat_interval_ms"`
 }
 
 // LoggingConfig holds logging configuration.
@@ -144,11 +154,21 @@ func Load() (*Config, error) {
 	if role := os.Getenv("RELAY_ROLE"); role != "" {
 		cfg.Role = role
 	}
+	if primary := os.Getenv("RELAY_PRIMARY_ADDR"); primary != "" {
+		cfg.Replication.PrimaryAddr = primary
+	}
 	if eviction := os.Getenv("RELAY_EVICTION_POLICY"); eviction != "" {
 		cfg.EvictionPolicy = eviction
 	}
 	if logLevel := os.Getenv("RELAY_LOG_LEVEL"); logLevel != "" {
 		cfg.Logging.Level = logLevel
+	}
+	cfg.Password = os.Getenv("RELAY_PASSWORD")
+	if cert := os.Getenv("RELAY_TLS_CERT_FILE"); cert != "" {
+		cfg.TLS.CertFile = cert
+	}
+	if key := os.Getenv("RELAY_TLS_KEY_FILE"); key != "" {
+		cfg.TLS.KeyFile = key
 	}
 	if enabled := os.Getenv("RELAY_AOF_ENABLED"); enabled != "" {
 		value, err := strconv.ParseBool(enabled)
@@ -182,6 +202,9 @@ func Load() (*Config, error) {
 
 // Validate checks that the configuration is sane.
 func (c *Config) Validate() error {
+	if (c.TLS.CertFile == "") != (c.TLS.KeyFile == "") {
+		return fmt.Errorf("TLS requires both a certificate file and a key file")
+	}
 	if c.NodeID == "" {
 		return fmt.Errorf("node_id is required")
 	}
@@ -215,6 +238,9 @@ func (c *Config) Validate() error {
 	}
 	if !validRoles[c.Role] {
 		return fmt.Errorf("invalid role %q, must be one of: standalone, primary, replica", c.Role)
+	}
+	if err := c.ValidateTopology(); err != nil {
+		return err
 	}
 
 	if !eviction.EvictionPolicy(c.EvictionPolicy).Valid() {

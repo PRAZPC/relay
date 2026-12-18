@@ -9,7 +9,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/relayproj/relay/internal/storage"
+	"github.com/PRAZPC/relay/internal/storage"
 )
 
 const (
@@ -39,28 +39,63 @@ func (e *Engine) Compact() error {
 	if e.aof == nil {
 		return errors.New("compaction requires AOF persistence")
 	}
+	return e.aof.Rewrite(e.writeCheckpoint)
+}
+
+// ExportCheckpoint streams a consistent image under the engine read lock.
+func (e *Engine) ExportCheckpoint(appendRecord func([]byte) error) error {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.writeCheckpoint(appendRecord)
+}
+
+func (e *Engine) writeCheckpoint(appendRecord func([]byte) error) error {
 	now := time.Now()
-	return e.aof.Rewrite(func(appendRecord func([]byte) error) error {
-		if err := appendRecord([]byte{snapshotStart, snapshotFormatVersion}); err != nil {
+	if err := appendRecord([]byte{snapshotStart, snapshotFormatVersion}); err != nil {
+		return err
+	}
+	if err := e.db.Snapshot(now, func(row storage.SnapshotEntry) error {
+		var data bytes.Buffer
+		if err := gob.NewEncoder(&data).Encode(row); err != nil {
 			return err
 		}
-		if err := e.db.Snapshot(now, func(row storage.SnapshotEntry) error {
-			var data bytes.Buffer
-			if err := gob.NewEncoder(&data).Encode(row); err != nil {
+		for data.Len() > snapshotChunkSize {
+			record := append([]byte{snapshotChunk}, data.Next(snapshotChunkSize)...)
+			if err := appendRecord(record); err != nil {
 				return err
 			}
-			for data.Len() > snapshotChunkSize {
-				record := append([]byte{snapshotChunk}, data.Next(snapshotChunkSize)...)
-				if err := appendRecord(record); err != nil {
-					return err
-				}
-			}
-			return appendRecord(append([]byte{snapshotEntry}, data.Bytes()...))
-		}); err != nil {
-			return err
 		}
-		return appendRecord([]byte{snapshotEnd})
-	})
+		return appendRecord(append([]byte{snapshotEntry}, data.Bytes()...))
+	}); err != nil {
+		return err
+	}
+	return appendRecord([]byte{snapshotEnd})
+}
+
+// ImportCheckpoint builds a new database. A failed or incomplete transfer
+// never changes an existing engine.
+func ImportCheckpoint(next func() ([]byte, error)) (*Engine, error) {
+	e := NewEngine()
+	e.db.RetainExpired()
+	var replay snapshotReplay
+	for {
+		payload, err := next()
+		if err == io.EOF {
+			if !replay.started || replay.active {
+				return nil, errors.New("incomplete replication checkpoint")
+			}
+			return e, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(payload) == 0 || payload[0] < snapshotStart || payload[0] > snapshotEnd {
+			return nil, errors.New("invalid replication checkpoint record")
+		}
+		if err := replay.apply(e, payload); err != nil {
+			return nil, err
+		}
+	}
 }
 
 // RunCompaction periodically checks the interval and append-only log threshold.

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/relayproj/relay/internal/config"
-	"github.com/relayproj/relay/internal/protocol"
+	"github.com/PRAZPC/relay/internal/config"
+	"github.com/PRAZPC/relay/internal/protocol"
 )
 
 func TestServerRejectsCorruptAOFBeforeBecomingReady(t *testing.T) {

@@ -1,3 +1,3 @@
-module github.com/relayproj/relay
+module github.com/PRAZPC/relay
 
 go 1.22.0

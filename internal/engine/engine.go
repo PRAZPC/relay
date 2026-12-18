@@ -7,10 +7,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/relayproj/relay/internal/eviction"
-	"github.com/relayproj/relay/internal/persistence"
-	"github.com/relayproj/relay/internal/protocol"
-	"github.com/relayproj/relay/internal/storage"
+	"github.com/PRAZPC/relay/internal/eviction"
+	"github.com/PRAZPC/relay/internal/persistence"
+	"github.com/PRAZPC/relay/internal/protocol"
+	"github.com/PRAZPC/relay/internal/storage"
 )
 
 // Engine executes commands against one in-memory database.
@@ -31,7 +31,7 @@ func NewEngine() *Engine {
 	return &Engine{db: db, strings: storage.NewStringCmds(db)}
 }
 
-// ConfigureMemory sets the string dataset budget and policy after AOF replay.
+// ConfigureMemory sets the dataset budget and policy after AOF replay.
 // A zero budget disables enforcement for callers that do not configure a limit.
 func (e *Engine) ConfigureMemory(bytes uint64, policy eviction.EvictionPolicy) {
 	e.mu.Lock()
@@ -52,8 +52,17 @@ func (e *Engine) Execute(command string, args []string) (protocol.Frame, error) 
 			return bulk(args[0]), nil
 		}
 		return protocol.Frame{Type: '+', Value: []byte("PONG")}, nil
-	case "SET", "DEL":
+	case "SET":
+		if len(args) != 2 {
+			return e.setWithOptions(args)
+		}
 		return e.mutate(command, args)
+	case "DEL":
+		return e.mutate(command, args)
+	case "MGET", "STRLEN":
+		return e.readStrings(command, args)
+	case "MSET", "INCR", "DECR", "APPEND":
+		return e.writeStrings(command, args)
 	case "COMPACT":
 		if len(args) != 0 {
 			return protocol.Frame{}, wrongArity(command)
@@ -121,13 +130,17 @@ func (e *Engine) mutate(command string, args []string) (protocol.Frame, error) {
 	if err := e.logMutation(command, args); err != nil {
 		return protocol.Frame{}, err
 	}
+	return integer(e.applyDelete(args)), nil
+}
+
+func (e *Engine) applyDelete(args []string) int64 {
 	var deleted int64
 	for _, key := range args {
 		if e.strings.Delete(key) {
 			deleted++
 		}
 	}
-	return integer(deleted), nil
+	return deleted
 }
 
 func wrongArity(command string) error {

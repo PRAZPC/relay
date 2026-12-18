@@ -26,13 +26,16 @@ The server syncs writes and expiration changes to an append-only file by default
 | Area | Current state | Work needed |
 |---|---|---|
 | TCP server | Supports the current single-node command set and pipelined requests. | Add configurable limits/timeouts and broader operational coverage. |
-| Command engine | Supports basic string, key, expiration, and collection commands over TCP. | Expand string command coverage. |
+| Command engine | Supports string, key, expiration, and collection commands over TCP, including atomic string batches and conditional writes. | Implement transactions. |
 | Data store | Strings, lists, sets, hashes, and sorted sets are available over TCP. | Improve large collection operations. |
+| Vector search | Durable fixed-dimension vector indexes provide exact cosine similarity search. | Measure throughput on larger indexes. |
+| Go SDK and CLI | The SDK sends binary-safe commands with context cancellation, TLS, and authentication. The CLI uses the SDK. | Add cluster-aware connection routing. |
+| Authentication and TLS | Shared-password authentication and configurable TLS work on the TCP listener. | Add identities and per-command access controls. |
 | Expiration and eviction | TTL commands work over TCP. Relay removes expired keys during access and through bounded background cleanup. The dataset budget supports `noeviction`, LRU, and LFU, including policies limited to keys with deadlines. | Measure accounting and eviction behavior on larger datasets. |
 | Persistence | Synced AOF writes and startup replay cover strings, collections, deletes, expiration deadlines, and evictions. Compaction replaces mutation history with a snapshot and recovery replays later writes. | Measure compaction pauses on larger datasets. |
-| Replication | Replication package exists. | Connect it to writes and node startup; test reconnect, offsets, and failure behavior. |
+| Replication | Read-only replicas load authenticated TLS checkpoints, then resume from an AOF cursor when the primary has persistence enabled. | Add lag metrics and failover. |
 | Pub/Sub and transactions | Separate modules exist. | Integrate with per-client server state and verify concurrency/semantics. |
-| Cluster | Slot calculation and state types exist. | Implement routing, migration with key transfer, and multi-node tests. |
+| Cluster | Static hash-slot routing, topology replies, and cross-slot checks work over TCP. | Add membership changes, migration, and failover. |
 | Admin API | Handler and metrics types exist. | Start and wire the HTTP service to live node state; add endpoint tests and access controls. |
 | Dashboard | Only package/config files are present; no app pages or UI source are checked in. | Build the actual dashboard and connect it to the admin API, or keep it marked planned. |
 | Deployment | A root Compose file exists. | Add/verify the Docker build definition and ensure documented deployment files exist. |
@@ -51,7 +54,7 @@ Parser, storage, CLI, command engine, AOF, and TCP server integration tests exis
 
 ## Current focus
 
-**Milestone 2, single-node correctness and durability, is in progress.** Relay recovers string and collection data, expiration deadlines, and write-triggered evictions from a snapshot and its later writes. Expanded string commands and performance work remain.
+**Milestone 2, single-node correctness and durability, is in progress.** Relay recovers strings, collections, expiration deadlines, and write-triggered evictions from snapshots and later writes. Expanded string commands use the same memory and durability guarantees. Performance work remains.
 
 **Milestone 3, contributor and merge workflow, is in progress.** The CI, Dependabot, ownership, conduct, and Copilot guidance are in place. GitHub branch rules and security settings are tracked in the roadmap.
 

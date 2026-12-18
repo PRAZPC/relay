@@ -17,6 +17,7 @@ const (
 	TypeSet
 	TypeHash
 	TypeSortedSet
+	TypeVector
 )
 
 // Value represents a stored value in the database.
@@ -43,6 +44,7 @@ type DB struct {
 	deadlines      deadlineQueue
 	usedBytes      uint64
 	accessSequence uint64
+	retainExpired  bool
 }
 
 // New creates a new in-memory database.
@@ -50,6 +52,14 @@ func New() *DB {
 	return &DB{
 		data: make(map[string]*Entry),
 	}
+}
+
+// RetainExpired keeps expired entries available to historical replication
+// writes while hiding them from reads. Set this before exposing a replica.
+func (db *DB) RetainExpired() {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	db.retainExpired = true
 }
 
 // Get retrieves a value by key. Returns false if key doesn't exist or is expired.
@@ -68,7 +78,9 @@ func (db *DB) Get(key string) (Value, bool, error) {
 func (db *DB) liveEntryLocked(key string) *Entry {
 	entry := db.data[key]
 	if entry != nil && expired(entry, time.Now()) {
-		db.deleteLocked(key, entry)
+		if !db.retainExpired {
+			db.deleteLocked(key, entry)
+		}
 		return nil
 	}
 	return entry
@@ -84,15 +96,20 @@ func (db *DB) recordAccessLocked(entry *Entry) {
 
 // Set stores a value by key.
 func (db *DB) Set(key string, value Value) {
-	db.set(key, value, false)
+	db.SetWithExpiration(key, value, 0)
 }
 
 // SetKeepingExpiration replaces a value while retaining its existing deadline.
 func (db *DB) SetKeepingExpiration(key string, value Value) {
-	db.set(key, value, true)
+	db.set(key, value, 0, true)
 }
 
-func (db *DB) set(key string, value Value, keepExpiration bool) {
+// SetWithExpiration stores a value with an absolute deadline. Zero clears it.
+func (db *DB) SetWithExpiration(key string, value Value, expiresAt int64) {
+	db.set(key, value, expiresAt, false)
+}
+
+func (db *DB) set(key string, value Value, expiresAt int64, keepExpiration bool) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 
@@ -100,8 +117,9 @@ func (db *DB) set(key string, value Value, keepExpiration bool) {
 	if !exists {
 		entry = &Entry{}
 		db.data[key] = entry
-	} else if !keepExpiration {
-		db.setDeadlineLocked(key, entry, 0)
+	}
+	if !keepExpiration {
+		db.setDeadlineLocked(key, entry, expiresAt)
 	}
 	db.usedBytes -= entry.bytes
 	entry.Value = value
@@ -188,6 +206,8 @@ func (t ValueType) String() string {
 		return "hash"
 	case TypeSortedSet:
 		return "zset"
+	case TypeVector:
+		return "vector"
 	default:
 		return "unknown"
 	}

@@ -17,11 +17,11 @@ Please include:
 ### Network Security
 - The data protocol (TCP) should only be exposed on trusted networks
 - The admin API binds to localhost by default
-- TLS support for external connections is planned for a future release
+- Configure a certificate and key to enable TLS on the data listener
 
 ### Authentication
-- Authentication is planned as an advanced feature
-- Current development environment does not require authentication
+- Set `RELAY_PASSWORD` to require a shared password for data connections
+- Use TLS when sending credentials over a network
 
 ### Persistence Files
 - AOF and snapshot files should have restricted permissions

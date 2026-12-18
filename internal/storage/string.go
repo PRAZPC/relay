@@ -2,7 +2,9 @@ package storage
 
 import (
 	"errors"
+	"math"
 	"strconv"
+	"time"
 )
 
 // StringCmds provides string commands for the storage engine.
@@ -54,6 +56,22 @@ func (s *StringCmds) Get(key string) (string, bool, error) {
 	return str, true, nil
 }
 
+// ReadForWrite reads the current string without affecting eviction priority.
+// The caller serializes preparation with the subsequent write.
+func (s *StringCmds) ReadForWrite(key string, now time.Time) (string, int64, bool, error) {
+	s.db.mu.RLock()
+	defer s.db.mu.RUnlock()
+	entry := s.db.data[key]
+	if entry == nil || expired(entry, now) {
+		return "", 0, false, nil
+	}
+	value, ok := entry.Value.Data.(string)
+	if !ok {
+		return "", 0, true, ErrWrongType
+	}
+	return value, entry.ExpiresAt, true, nil
+}
+
 // Delete removes a key.
 func (s *StringCmds) Delete(key string) bool {
 	return s.db.Delete(key)
@@ -71,47 +89,37 @@ func (s *StringCmds) Type(key string) string {
 
 // Incr increments an integer value and returns the new value.
 func (s *StringCmds) Incr(key string) (int64, error) {
-	// If key doesn't exist, start at 0
-	val, exists, _ := s.db.Get(key)
-	var current int64 = 0
-
-	if exists {
-		str, ok := val.Data.(string)
-		if !ok {
-			return 0, ErrWrongType
-		}
-		parsed, err := strconv.ParseInt(str, 10, 64)
-		if err != nil {
-			return 0, errors.New("value is not an integer or out of range")
-		}
-		current = parsed
-	}
-
-	newVal := current + 1
-	s.db.Set(key, Value{Type: TypeString, Data: strconv.FormatInt(newVal, 10)})
-	return newVal, nil
+	return s.changeInteger(key, 1)
 }
 
 // Decr decrements an integer value and returns the new value.
 func (s *StringCmds) Decr(key string) (int64, error) {
-	val, exists, _ := s.db.Get(key)
-	var current int64 = 0
+	return s.changeInteger(key, -1)
+}
 
-	if exists {
-		str, ok := val.Data.(string)
-		if !ok {
-			return 0, ErrWrongType
-		}
-		parsed, err := strconv.ParseInt(str, 10, 64)
-		if err != nil {
-			return 0, errors.New("value is not an integer or out of range")
-		}
-		current = parsed
+func (s *StringCmds) changeInteger(key string, step int64) (int64, error) {
+	value, exists, err := s.Get(key)
+	if err != nil {
+		return 0, err
 	}
-
-	newVal := current - 1
+	if !exists {
+		value = "0"
+	}
+	newVal, err := StepInteger(value, step)
+	if err != nil {
+		return 0, err
+	}
 	s.db.Set(key, Value{Type: TypeString, Data: strconv.FormatInt(newVal, 10)})
 	return newVal, nil
+}
+
+// StepInteger parses a decimal string and increments or decrements it by one.
+func StepInteger(value string, step int64) (int64, error) {
+	n, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || (step == 1 && n == math.MaxInt64) || (step == -1 && n == math.MinInt64) {
+		return 0, errors.New("value is not an integer or out of range")
+	}
+	return n + step, nil
 }
 
 // Append appends a value to a string.
