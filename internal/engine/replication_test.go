@@ -24,11 +24,14 @@ func TestIncrementalReplicationUsesCursorAndResetsAfterCompaction(t *testing.T) 
 	}
 	var cursor ReplicationCursor
 	var checkpoint [][]byte
-	start := func(full bool, position ReplicationCursor) error {
+	start := func(full bool, position, head ReplicationCursor) error {
 		if !full || position.Generation == "" {
 			t.Fatalf("expected checkpoint, got full=%v cursor=%+v", full, position)
 		}
 		cursor = position
+		if head != position {
+			t.Fatalf("checkpoint cursor and head differ: %+v, %+v", position, head)
+		}
 		return nil
 	}
 	add := func(payload []byte, _ int64) error {
@@ -62,10 +65,12 @@ func TestIncrementalReplicationUsesCursorAndResetsAfterCompaction(t *testing.T) 
 		}
 	}
 	var mutations int
-	if err := primary.ExportReplication(cursor, func(full bool, position ReplicationCursor) error {
+	var announcedHead ReplicationCursor
+	if err := primary.ExportReplication(cursor, func(full bool, position, head ReplicationCursor) error {
 		if full || position != cursor {
 			t.Fatalf("incremental cursor not honored: %v, %+v", full, position)
 		}
+		announcedHead = head
 		return nil
 	}, func(record []byte, offset int64) error {
 		if offset <= cursor.Offset {
@@ -80,16 +85,16 @@ func TestIncrementalReplicationUsesCursorAndResetsAfterCompaction(t *testing.T) 
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if mutations != 2 {
-		t.Fatalf("received %d mutations, want 2", mutations)
+	if mutations != 2 || cursor != announcedHead {
+		t.Fatalf("received %d mutations at %+v, want 2 at %+v", mutations, cursor, announcedHead)
 	}
 	for field, want := range map[string]string{"first": "old", "second": "new"} {
 		if reply, err := replica.Execute("HGET", []string{"hash", field}); err != nil || string(reply.Value) != want {
 			t.Fatalf("replica field %q = %+v, %v", field, reply, err)
 		}
 	}
-	if err := primary.ExportReplication(cursor, func(full bool, position ReplicationCursor) error {
-		if full || position != cursor {
+	if err := primary.ExportReplication(cursor, func(full bool, position, head ReplicationCursor) error {
+		if full || position != cursor || head != cursor {
 			t.Fatalf("unexpected idle sync mode or cursor")
 		}
 		return nil

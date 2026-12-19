@@ -26,7 +26,10 @@ func (s *Server) runReplica(ctx context.Context, tlsConfig *tls.Config) {
 	defer ticker.Stop()
 	var cursor engine.ReplicationCursor
 	for {
-		if err := s.refreshReplica(ctx, tlsConfig, &cursor); err != nil && ctx.Err() == nil {
+		head := int64(-1)
+		err := s.refreshReplica(ctx, tlsConfig, &cursor, &head)
+		s.recordReplicaPoll(cursor, head, err, time.Now())
+		if err != nil && ctx.Err() == nil {
 			slog.Warn("Relay replica sync failed", "error", err)
 		}
 		select {
@@ -37,7 +40,7 @@ func (s *Server) runReplica(ctx context.Context, tlsConfig *tls.Config) {
 	}
 }
 
-func (s *Server) refreshReplica(parent context.Context, tlsConfig *tls.Config, cursor *engine.ReplicationCursor) error {
+func (s *Server) refreshReplica(parent context.Context, tlsConfig *tls.Config, cursor *engine.ReplicationCursor, head *int64) error {
 	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
 	dialer := tls.Dialer{Config: tlsConfig}
@@ -64,9 +67,18 @@ func (s *Server) refreshReplica(parent context.Context, tlsConfig *tls.Config, c
 	if generation == "" {
 		generation = "-"
 	}
-	reply, err = replicationCommand(writer, reader, "REPLSYNC", generation, strconv.FormatInt(cursor.Offset, 10))
+	offset := strconv.FormatInt(cursor.Offset, 10)
+	withStatus := true
+	reply, err = replicationCommand(writer, reader, "REPLSYNCINFO", generation, offset)
 	if err != nil {
 		return err
+	}
+	if reply.Type == '-' && string(reply.Value) == "ERR unknown command 'REPLSYNCINFO'" {
+		withStatus = false
+		reply, err = replicationCommand(writer, reader, "REPLSYNC", generation, offset)
+		if err != nil {
+			return err
+		}
 	}
 	fields := strings.Fields(string(reply.Value))
 	if reply.Type != '+' || len(fields) != 3 {
@@ -86,6 +98,18 @@ func (s *Server) refreshReplica(parent context.Context, tlsConfig *tls.Config, c
 	if err != nil {
 		return err
 	}
+	if withStatus {
+		report, err := reader.ParseNext()
+		if err != nil {
+			return err
+		}
+		reported, err := strconv.ParseInt(string(report.Value), 10, 64)
+		if err != nil || report.Type != ':' || (position.Generation == "" && reported != -1) ||
+			(position.Generation != "" && (reported < position.Offset || (fields[0] == "FULL" && reported != position.Offset))) {
+			return errors.New("invalid primary AOF head")
+		}
+		*head = reported
+	}
 	switch fields[0] {
 	case "FULL":
 		return s.receiveCheckpoint(reader, position, cursor)
@@ -95,7 +119,7 @@ func (s *Server) refreshReplica(parent context.Context, tlsConfig *tls.Config, c
 			*cursor = engine.ReplicationCursor{}
 			return errors.New("primary returned an unexpected incremental cursor")
 		}
-		return receiveTail(reader, replica, cursor)
+		return receiveTail(reader, replica, cursor, *head)
 	default:
 		return errors.New("unknown primary sync mode")
 	}
@@ -155,7 +179,7 @@ func (s *Server) receiveCheckpoint(reader *protocol.Parser, position engine.Repl
 // One snapshot record can include a 1 MiB chunk plus its one-byte tag.
 const syncChunkBytes = 1024*1024 + 1
 
-func receiveTail(reader *protocol.Parser, replica *engine.Engine, cursor *engine.ReplicationCursor) error {
+func receiveTail(reader *protocol.Parser, replica *engine.Engine, cursor *engine.ReplicationCursor, head int64) error {
 	for {
 		header, err := reader.ParseNext()
 		if err != nil {
@@ -170,7 +194,7 @@ func receiveTail(reader *protocol.Parser, replica *engine.Engine, cursor *engine
 		}
 		next, offsetErr := strconv.ParseInt(fields[1], 10, 64)
 		length, lengthErr := strconv.Atoi(fields[2])
-		if offsetErr != nil || next <= cursor.Offset || lengthErr != nil || length < 1 ||
+		if offsetErr != nil || next <= cursor.Offset || (head >= 0 && next > head) || lengthErr != nil || length < 1 ||
 			length > 4*protocol.MaxFrameBytes {
 			return errors.New("invalid replication position or record size")
 		}
@@ -215,7 +239,7 @@ func (s *Server) serveCheckpoint(conn net.Conn, enc *protocol.Encoder, db *engin
 			}
 			return enc.Flush()
 		}
-		err = db.ExportReplication(cursor, func(full bool, position engine.ReplicationCursor) error {
+		err = db.ExportReplication(cursor, func(full bool, position, head engine.ReplicationCursor) error {
 			mode := "DELTA"
 			if full {
 				mode = "FULL"
@@ -224,7 +248,17 @@ func (s *Server) serveCheckpoint(conn net.Conn, enc *protocol.Encoder, db *engin
 			if generation == "" {
 				generation = "-"
 			}
-			return enc.WriteSimpleString(fmt.Sprintf("%s %s %d", mode, generation, position.Offset))
+			if err := enc.WriteSimpleString(fmt.Sprintf("%s %s %d", mode, generation, position.Offset)); err != nil {
+				return err
+			}
+			if args[0] == "REPLSYNCINFO" {
+				offset := int64(-1)
+				if head.Generation != "" {
+					offset = head.Offset
+				}
+				return enc.WriteInteger(offset)
+			}
+			return nil
 		}, func(payload []byte, offset int64) error {
 			if offset > 0 {
 				if err := enc.WriteSimpleString(fmt.Sprintf("NEXT %d %d", offset, len(payload))); err != nil {

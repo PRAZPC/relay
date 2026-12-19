@@ -31,14 +31,15 @@ const (
 type Server struct {
 	cfg *relayconfig.Config
 
-	mu           sync.Mutex
-	listener     net.Listener
-	clients      map[net.Conn]struct{}
-	stopped      chan struct{}
-	stopOnce     sync.Once
-	clientsWG    sync.WaitGroup
-	replica      atomic.Pointer[engine.Engine]
-	snapshotBusy atomic.Bool
+	mu            sync.Mutex
+	listener      net.Listener
+	clients       map[net.Conn]struct{}
+	stopped       chan struct{}
+	stopOnce      sync.Once
+	clientsWG     sync.WaitGroup
+	replica       atomic.Pointer[engine.Engine]
+	replicaStatus atomic.Pointer[replicationStatus]
+	snapshotBusy  atomic.Bool
 }
 
 // New creates a new Relay server with the given configuration.
@@ -198,10 +199,10 @@ func (s *Server) handleConnection(conn net.Conn, db *engine.Engine) {
 				response = handleAuth(args, credential, &authenticated, s.cfg.Password != "")
 			case !authenticated && args[0] != "QUIT":
 				response = errorFrame("NOAUTH authentication required")
-			case args[0] == "REPLSYNC":
+			case args[0] == "REPLSYNC" || args[0] == "REPLSYNCINFO":
 				switch {
-				case s.cfg.Role != "primary" || (len(args) != 1 && len(args) != 3):
-					response = errorFrame("ERR REPLSYNC requires a primary and either no arguments or a cursor")
+				case s.cfg.Role != "primary" || (len(args) != 3 && (len(args) != 1 || args[0] != "REPLSYNC")):
+					response = errorFrame("ERR invalid replication request")
 				case !s.snapshotBusy.CompareAndSwap(false, true):
 					response = errorFrame("BUSY replication checkpoint in progress")
 				default:
@@ -229,6 +230,15 @@ func (s *Server) handleConnection(conn net.Conn, db *engine.Engine) {
 }
 
 func (s *Server) executeNodeRequest(db *engine.Engine, args []string) protocol.Frame {
+	if args[0] == "REPLPREPARE" {
+		return s.preparePromotion(args)
+	}
+	if args[0] == "REPLSTATUS" {
+		if len(args) != 1 {
+			return errorFrame("ERR wrong number of arguments for 'REPLSTATUS' command")
+		}
+		return s.replicationStatus(db)
+	}
 	if response := s.clusterReply(args); response != nil {
 		return *response
 	}

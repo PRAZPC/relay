@@ -41,38 +41,11 @@ func (a *AOF) Rewrite(checkpoint func(appendRecord func([]byte) error) error) er
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(a.path), ".relay-rewrite-*")
+	tmp, sequence, offset, err := writeCheckpointFile(a.path, a.maxRecordSize, checkpoint)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
-	defer tmp.Close()
-
-	var sequence uint64
-	var offset int64
-	if err := checkpoint(func(payload []byte) error {
-		if len(payload) == 0 || len(payload) > a.maxRecordSize {
-			return fmt.Errorf("invalid checkpoint record length %d", len(payload))
-		}
-		sequence++
-		header := recordHeader(sequence, payload)
-		if _, err := tmp.Write(header[:]); err != nil {
-			return err
-		}
-		if _, err := tmp.Write(payload); err != nil {
-			return err
-		}
-		offset += headerSize + int64(len(payload))
-		return nil
-	}); err != nil {
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
+	defer os.Remove(tmp)
 
 	// Keep the separate lock held while changing file handles. Windows
 	// requires the previous handle to be closed before replacement.
@@ -80,7 +53,7 @@ func (a *AOF) Rewrite(checkpoint func(appendRecord func([]byte) error) error) er
 	var replaceErr error
 	if closeErr == nil {
 		var replaced bool
-		replaced, replaceErr = replaceLog(tmp.Name(), a.path)
+		replaced, replaceErr = replaceLog(tmp, a.path)
 		if replaced {
 			a.sequence, a.offset, a.rewriteOffset = sequence, offset, offset
 			a.generation = generation
@@ -94,4 +67,65 @@ func (a *AOF) Rewrite(checkpoint func(appendRecord func([]byte) error) error) er
 		a.writeErr = fmt.Errorf("cannot reopen append-only log: %w", err)
 	}
 	return errors.Join(closeErr, replaceErr, err)
+}
+
+// CreateCheckpoint installs a new AOF without overwriting an existing dataset.
+func CreateCheckpoint(path string, maxRecordSize int, checkpoint func(func([]byte) error) error) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	lock, err := openLocked(path+".lock", os.O_CREATE|os.O_RDWR)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if _, err := os.Lstat(path); err == nil {
+		return os.ErrExist
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	tmp, _, _, err := writeCheckpointFile(path, maxRecordSize, checkpoint)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	_, err = replaceLog(tmp, path)
+	return err
+}
+
+func writeCheckpointFile(path string, maxRecordSize int, checkpoint func(func([]byte) error) error) (name string, sequence uint64, offset int64, result error) {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".relay-rewrite-*")
+	if err != nil {
+		return "", 0, 0, err
+	}
+	defer func() {
+		if result != nil {
+			_ = tmp.Close()
+			_ = os.Remove(tmp.Name())
+		}
+	}()
+	if err := checkpoint(func(payload []byte) error {
+		if len(payload) == 0 || len(payload) > maxRecordSize {
+			return fmt.Errorf("invalid checkpoint record length %d", len(payload))
+		}
+		sequence++
+		header := recordHeader(sequence, payload)
+		if _, err := tmp.Write(header[:]); err != nil {
+			return err
+		}
+		if _, err := tmp.Write(payload); err != nil {
+			return err
+		}
+		offset += headerSize + int64(len(payload))
+		return nil
+	}); err != nil {
+		return "", 0, 0, err
+	}
+	if err := tmp.Sync(); err != nil {
+		return "", 0, 0, err
+	}
+	if err := tmp.Close(); err != nil {
+		return "", 0, 0, err
+	}
+	return tmp.Name(), sequence, offset, nil
 }

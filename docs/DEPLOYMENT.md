@@ -16,7 +16,18 @@ The replica synchronizes on startup and polls at `replication.heartbeat_interval
 
 Before the first successful sync, data commands return `LOADING`. During a primary outage, the replica serves its last applied state. Writes return `READONLY`. Replication is asynchronous and primary writes are acknowledged independently of replica progress.
 
-Replica state is held in memory. Expired entries are hidden and may be retained in a replica until it installs a fresh checkpoint, since a delayed primary mutation can still refer to them. The primary holds a read lock during transfer. Incremental transfers serve bounded batches and can include one oversized mutation intact. Use standalone primary/replica deployments for this mode. Promotion and automatic failover remain planned.
+Run `REPLSTATUS` on the replica to see its state, applied byte offset, primary byte offset, lag in bytes, and timestamp of the last successful poll. The primary offset and lag describe the most recent successful poll. A failed poll reports `stale` and marks the primary offset and lag unavailable. Offsets refer to one log generation and can change after compaction or restart. [Reply fields](protocol.md#replication-status)
+
+Replica state is normally held in memory. Expired entries are hidden and may be retained in a replica until it installs a fresh checkpoint, since a delayed primary mutation can still refer to them. The primary holds a read lock during transfer. Incremental transfers serve bounded batches and can include one oversized mutation intact. Use standalone primary/replica deployments for this mode.
+
+### Manual promotion
+
+1. Stop client writes and check that the chosen replica has caught up to the primary's final offset. If the primary is unavailable, writes it acknowledged may be missing from the replica.
+2. Fence the old primary by stopping it or isolating it so it cannot accept writes. Relay relies on the operator to enforce this fence.
+3. On the replica, run `REPLPREPARE FENCED` over the usual authenticated TLS connection. The replica needs AOF enabled and a data directory without an existing `relay.aof`. Relay writes and syncs its current live dataset as a checkpoint.
+4. Restart the replica with `RELAY_ROLE=primary`, AOF enabled, and the same data directory, TLS settings, and password. Verify its role with `REPLSTATUS` before directing clients and other replicas to it.
+
+The preparation command leaves the running replica read-only. An existing AOF blocks preparation to protect its contents. Automatic failover remains planned.
 
 ## Static clustering
 

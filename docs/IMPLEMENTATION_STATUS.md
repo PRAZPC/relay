@@ -33,7 +33,7 @@ The server syncs writes and expiration changes to an append-only file by default
 | Authentication and TLS | Shared-password authentication and configurable TLS work on the TCP listener. | Add identities and per-command access controls. |
 | Expiration and eviction | TTL commands work over TCP. Relay removes expired keys during access and through bounded background cleanup. The dataset budget supports `noeviction`, LRU, and LFU, including policies limited to keys with deadlines. | Measure accounting and eviction behavior on larger datasets. |
 | Persistence | Synced AOF writes and startup replay cover strings, collections, deletes, expiration deadlines, and evictions. Compaction replaces mutation history with a snapshot and recovery replays later writes. | Measure compaction pauses on larger datasets. |
-| Replication | Read-only replicas load authenticated TLS checkpoints, then resume from an AOF cursor when the primary has persistence enabled. | Add lag metrics and failover. |
+| Replication | Read-only replicas resume from an AOF cursor, report lag, and can save a checkpoint for manual promotion. | Add automatic failover. |
 | Pub/Sub and transactions | Separate modules exist. | Integrate with per-client server state and verify concurrency/semantics. |
 | Cluster | Static hash-slot routing, topology replies, and cross-slot checks work over TCP. | Add membership changes, migration, and failover. |
 | Admin API | Handler and metrics types exist. | Start and wire the HTTP service to live node state; add endpoint tests and access controls. |
