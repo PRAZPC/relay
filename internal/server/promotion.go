@@ -14,8 +14,11 @@ func (s *Server) preparePromotion(args []string) protocol.Frame {
 	if len(args) != 2 || !strings.EqualFold(args[1], "FENCED") {
 		return errorFrame("ERR use REPLPREPARE FENCED")
 	}
-	if s.cfg.Role != "replica" || !s.cfg.Persistence.AOFEnabled || s.cfg.DataDir == "" {
+	if s.cfg.Role != "replica" || s.promoted.Load() != nil || !s.cfg.Persistence.AOFEnabled || s.cfg.DataDir == "" {
 		return errorFrame("ERR promotion requires a replica with AOF and a data directory")
+	}
+	if s.cfg.Replication.FailoverAfterMs > 0 {
+		return errorFrame("ERR manual promotion is disabled while automatic failover is configured")
 	}
 	replica := s.replica.Load()
 	if replica == nil {

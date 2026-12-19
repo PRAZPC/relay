@@ -118,7 +118,7 @@ In static cluster mode, `CLUSTER SLOTS` returns repeating start slot, end slot, 
 
 Numeric fields are integers. A value of `-1` indicates no measurement. A replica can report `ready` with unavailable lag against older primaries or primaries without AOF persistence.
 
-`REPLPREPARE FENCED` saves the replica's live dataset to a new AOF for manual promotion. It returns `OK` once the checkpoint is installed. Run it only after fencing the old primary. [Manual promotion steps](DEPLOYMENT.md#manual-promotion)
+`REPLPREPARE FENCED` saves the replica's live dataset to a new AOF for manual promotion. It returns `OK` once the checkpoint is installed. Run it only after fencing the old primary. A replica configured for automatic failover rejects this command. [Manual promotion steps](DEPLOYMENT.md#manual-promotion)
 
 ## Key expiration
 

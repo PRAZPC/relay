@@ -123,3 +123,4 @@ Snapshot recovery and AOF compaction are planned. See the [restart recovery inst
 - **Offsets**: Monotonically increasing sequence numbers
 - **Backlog**: Bounded buffer for partial resync
 - **Manual Failover**: Safe promotion with fencing
+- **Automatic Failover**: A designated replica can promote itself after a sustained TCP outage and confirmation from an external fencing command. The promoted AOF records the new primary's state across restarts.

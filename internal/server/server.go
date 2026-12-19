@@ -38,6 +38,7 @@ type Server struct {
 	stopOnce      sync.Once
 	clientsWG     sync.WaitGroup
 	replica       atomic.Pointer[engine.Engine]
+	promoted      atomic.Pointer[engine.Engine]
 	replicaStatus atomic.Pointer[replicationStatus]
 	snapshotBusy  atomic.Bool
 }
@@ -60,9 +61,16 @@ func (s *Server) Run(ctx context.Context) (runErr error) {
 	if err != nil {
 		return err
 	}
-	replicaTLS, err := s.replicaTLS()
+	promotedPath, err := s.recoverPromotionPath()
 	if err != nil {
 		return err
+	}
+	var replicaTLS *tls.Config
+	if promotedPath == "" {
+		replicaTLS, err = s.replicaTLS()
+		if err != nil {
+			return err
+		}
 	}
 	listener, err := net.Listen("tcp", s.cfg.ListenAddr)
 	if err != nil {
@@ -75,7 +83,11 @@ func (s *Server) Run(ctx context.Context) (runErr error) {
 
 	var db *engine.Engine
 	if s.cfg.Persistence.AOFEnabled && replicaTLS == nil {
-		db, err = engine.OpenEngine(filepath.Join(s.cfg.DataDir, "relay.aof"))
+		path := promotedPath
+		if path == "" {
+			path = filepath.Join(s.cfg.DataDir, "relay.aof")
+		}
+		db, err = engine.OpenEngine(path)
 		if err != nil {
 			return err
 		}
@@ -83,27 +95,38 @@ func (s *Server) Run(ctx context.Context) (runErr error) {
 		db = engine.NewEngine()
 	}
 	db.ConfigureMemory(s.cfg.MaxMemoryBytes, eviction.EvictionPolicy(s.cfg.EvictionPolicy))
-	defer func() { runErr = errors.Join(runErr, db.Close()) }()
-	maintenanceCtx, stopMaintenance := context.WithCancel(ctx)
-	expiryDone := make(chan struct{})
-	go func() {
-		defer close(expiryDone)
-		db.RunExpiration(maintenanceCtx)
-	}()
-	compactionDone := make(chan struct{})
-	go func() {
-		defer close(compactionDone)
-		if replicaTLS != nil {
-			s.runReplica(maintenanceCtx, replicaTLS)
-		} else {
-			db.RunCompaction(maintenanceCtx, time.Duration(s.cfg.Persistence.SnapshotIntervalSeconds)*time.Second,
-				s.cfg.Persistence.AOFRewriteThresholdBytes)
+	if promotedPath != "" {
+		s.promoted.Store(db)
+	}
+	defer func() {
+		if promoted := s.promoted.Load(); promoted != nil && promoted != db {
+			runErr = errors.Join(runErr, promoted.Close())
 		}
+		runErr = errors.Join(runErr, db.Close())
+	}()
+	maintenanceCtx, stopMaintenance := context.WithCancel(ctx)
+	maintenanceDone := make(chan struct{})
+	go func() {
+		defer close(maintenanceDone)
+		active := db
+		if replicaTLS != nil {
+			active = s.runReplica(maintenanceCtx, replicaTLS)
+			if active == nil {
+				return
+			}
+		}
+		expiryDone := make(chan struct{})
+		go func() {
+			defer close(expiryDone)
+			active.RunExpiration(maintenanceCtx)
+		}()
+		active.RunCompaction(maintenanceCtx, time.Duration(s.cfg.Persistence.SnapshotIntervalSeconds)*time.Second,
+			s.cfg.Persistence.AOFRewriteThresholdBytes)
+		<-expiryDone
 	}()
 	defer func() {
 		stopMaintenance()
-		<-expiryDone
-		<-compactionDone
+		<-maintenanceDone
 	}()
 
 	s.mu.Lock()
@@ -200,13 +223,14 @@ func (s *Server) handleConnection(conn net.Conn, db *engine.Engine) {
 			case !authenticated && args[0] != "QUIT":
 				response = errorFrame("NOAUTH authentication required")
 			case args[0] == "REPLSYNC" || args[0] == "REPLSYNCINFO":
+				role, active := s.nodeRole(db)
 				switch {
-				case s.cfg.Role != "primary" || (len(args) != 3 && (len(args) != 1 || args[0] != "REPLSYNC")):
+				case role != "primary" || (len(args) != 3 && (len(args) != 1 || args[0] != "REPLSYNC")):
 					response = errorFrame("ERR invalid replication request")
 				case !s.snapshotBusy.CompareAndSwap(false, true):
 					response = errorFrame("BUSY replication checkpoint in progress")
 				default:
-					_ = s.serveCheckpoint(conn, encoder, db, args)
+					_ = s.serveCheckpoint(conn, encoder, active, args)
 					s.snapshotBusy.Store(false)
 					return
 				}
@@ -229,7 +253,15 @@ func (s *Server) handleConnection(conn net.Conn, db *engine.Engine) {
 	}
 }
 
+func (s *Server) nodeRole(db *engine.Engine) (string, *engine.Engine) {
+	if promoted := s.promoted.Load(); promoted != nil {
+		return "primary", promoted
+	}
+	return s.cfg.Role, db
+}
+
 func (s *Server) executeNodeRequest(db *engine.Engine, args []string) protocol.Frame {
+	role, db := s.nodeRole(db)
 	if args[0] == "REPLPREPARE" {
 		return s.preparePromotion(args)
 	}
@@ -237,12 +269,12 @@ func (s *Server) executeNodeRequest(db *engine.Engine, args []string) protocol.F
 		if len(args) != 1 {
 			return errorFrame("ERR wrong number of arguments for 'REPLSTATUS' command")
 		}
-		return s.replicationStatus(db)
+		return s.replicationStatus(role, db)
 	}
 	if response := s.clusterReply(args); response != nil {
 		return *response
 	}
-	if s.cfg.Role == "replica" {
+	if role == "replica" {
 		if !replicaRead(args[0]) {
 			return errorFrame("READONLY replica accepts read commands")
 		}
@@ -250,6 +282,9 @@ func (s *Server) executeNodeRequest(db *engine.Engine, args []string) protocol.F
 		case "PING", "QUIT":
 		default:
 			db = s.replica.Load()
+			if db == nil {
+				db = s.promoted.Load()
+			}
 			if db == nil {
 				return errorFrame("LOADING replica is waiting for its first checkpoint")
 			}

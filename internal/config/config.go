@@ -57,10 +57,12 @@ type PersistenceConfig struct {
 
 // ReplicationConfig holds replication-related settings.
 type ReplicationConfig struct {
-	PrimaryAddr   string `json:"primary_addr"`
-	PrimaryCAFile string `json:"primary_ca_file"`
-	BacklogBytes  int    `json:"backlog_bytes"`
-	HeartbeatMs   int    `json:"heartbeat_interval_ms"`
+	PrimaryAddr     string   `json:"primary_addr"`
+	PrimaryCAFile   string   `json:"primary_ca_file"`
+	BacklogBytes    int      `json:"backlog_bytes"`
+	HeartbeatMs     int      `json:"heartbeat_interval_ms"`
+	FailoverAfterMs int64    `json:"failover_after_ms"`
+	FenceCommand    []string `json:"fence_command"`
 }
 
 // LoggingConfig holds logging configuration.
