@@ -103,6 +103,23 @@ go run ./cmd/relay-cli 127.0.0.1:7000 VSEARCH embeddings 2 1 0
 
 In static cluster mode, `CLUSTER SLOTS` returns repeating start slot, end slot, and advertised address entries. A node returns `MOVED slot host:port` when another node owns the key's slot. Multi-key commands require matching slots and return `CROSSSLOT` when keys differ. The CLI and SDK expose the response so callers can choose the destination.
 
+## Replication status
+
+`REPLSTATUS` returns alternating field names and values. Access follows the connection's usual authentication rules.
+
+| Field | Meaning |
+|---|---|
+| `role` | `standalone`, `primary`, or `replica`. |
+| `state` | `loading` before a replica's first checkpoint, `catching_up` when a completed poll leaves a backlog, `caught_up` when a completed poll reaches the reported primary offset, or `stale` when the latest poll failed after a replica loaded data. `ready` means the node is serving and has no applicable lag measurement. |
+| `applied_offset_bytes` | The replica's last applied AOF offset. |
+| `primary_offset_bytes` | The primary's current committed offset when queried directly, or the head sampled by the replica's latest successful poll. |
+| `lag_bytes` | Sampled primary offset minus applied replica offset. |
+| `last_success_unix_ms` | Unix time in milliseconds of the replica's last successful poll. |
+
+Numeric fields are integers. A value of `-1` indicates no measurement. A replica can report `ready` with unavailable lag against older primaries or primaries without AOF persistence.
+
+`REPLPREPARE FENCED` saves the replica's live dataset to a new AOF for manual promotion. It returns `OK` once the checkpoint is installed. Run it only after fencing the old primary. [Manual promotion steps](DEPLOYMENT.md#manual-promotion)
+
 ## Key expiration
 
 | Command | Result |

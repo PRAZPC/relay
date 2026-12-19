@@ -45,7 +45,7 @@ func TestReplicaCursorAdvancesOnlyAfterCompleteRecord(t *testing.T) {
 	if err := sendBulks(encoder, second[:syncChunkBytes]); err != nil {
 		t.Fatal(err)
 	}
-	if err := receiveTail(protocol.NewParser(&stream), replica, &cursor); err == nil {
+	if err := receiveTail(protocol.NewParser(&stream), replica, &cursor, 100); err == nil {
 		t.Fatal("interrupted stream reported success")
 	}
 	if cursor.Offset != 50 {
@@ -67,7 +67,7 @@ func TestReplicaCursorAdvancesOnlyAfterCompleteRecord(t *testing.T) {
 	if err := encoder.Flush(); err != nil {
 		t.Fatal(err)
 	}
-	if err := receiveTail(protocol.NewParser(&stream), replica, &cursor); err != nil {
+	if err := receiveTail(protocol.NewParser(&stream), replica, &cursor, 100); err != nil {
 		t.Fatal(err)
 	}
 	reply, err := replica.Execute("GET", []string{"second"})

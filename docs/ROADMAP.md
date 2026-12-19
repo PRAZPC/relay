@@ -41,7 +41,9 @@ Dashboard CI is deferred until dashboard application source and a package lockfi
 
 ### 5. Distributed feature validation
 
-- Add lag metrics and failover to incremental replication.
+- Incremental replication reports lag and replica status over TCP.
+- Prepare a replica checkpoint for operator-controlled promotion.
+- Add automatic failover to incremental replication.
 - Integrate Pub/Sub and transactions with client lifecycle and test expected semantics.
 - Add key migration and recovery to static hash-slot routing.
 - Document the consistency and availability tradeoffs before describing these features as supported.

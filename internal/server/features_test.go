@@ -90,6 +90,21 @@ func TestSDKAuthenticationTLSAndReplicaRefresh(t *testing.T) {
 		t.Fatalf("replica did not converge to exists=%v", found)
 	}
 	poll(true)
+	for {
+		reply, err := replica.Do(ctx, "REPLSTATUS")
+		if err != nil || len(reply.Array) != 12 {
+			t.Fatalf("REPLSTATUS = %+v, %v", reply, err)
+		}
+		if string(reply.Array[3].Value) == "caught_up" && string(reply.Array[9].Value) == "0" &&
+			string(reply.Array[5].Value) == string(reply.Array[7].Value) &&
+			string(reply.Array[5].Value) != "-1" {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatalf("replica never reported a caught-up cursor: %+v", reply)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	var failure relayclient.CommandError
 	if err := replica.Set(ctx, "key", []byte("forbidden")); !errors.As(err, &failure) ||
 		!strings.HasPrefix(failure.Error(), "READONLY") {
