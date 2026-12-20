@@ -45,6 +45,8 @@ type DB struct {
 	usedBytes      uint64
 	accessSequence uint64
 	retainExpired  bool
+	batch          *batchJournal
+	watches        map[string]*watchRevision
 }
 
 // New creates a new in-memory database.
@@ -71,6 +73,7 @@ func (db *DB) Get(key string) (Value, bool, error) {
 	if entry == nil {
 		return Value{}, false, nil
 	}
+	db.saveEntryLocked(key, entry)
 	db.recordAccessLocked(entry)
 	return entry.Value, true, nil
 }
@@ -114,6 +117,8 @@ func (db *DB) set(key string, value Value, expiresAt int64, keepExpiration bool)
 	defer db.mu.Unlock()
 
 	entry, exists := db.data[key]
+	db.saveEntryLocked(key, entry)
+	db.invalidateWatchesLocked(key)
 	if !exists {
 		entry = &Entry{}
 		db.data[key] = entry

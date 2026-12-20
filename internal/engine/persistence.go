@@ -40,7 +40,7 @@ func (e *Engine) Close() error {
 }
 
 func (e *Engine) logMutation(command string, args []string) error {
-	if e.aof == nil {
+	if !e.recordsMutations() {
 		return nil
 	}
 	frames := make([]protocol.Frame, len(args)+1)
@@ -57,13 +57,29 @@ func (e *Engine) logMutation(command string, args []string) error {
 	if err := encoder.Flush(); err != nil {
 		return err
 	}
-	if _, err := e.aof.Append(payload.Bytes()); err != nil {
+	return e.appendMutation(payload.Bytes())
+}
+
+func (e *Engine) recordsMutations() bool { return e.aof != nil || e.batch != nil }
+
+func (e *Engine) appendMutation(payload []byte) error {
+	if e.batch != nil {
+		return e.batch.append(payload)
+	}
+	if _, err := e.aof.Append(payload); err != nil {
 		return errPersistenceWrite
 	}
 	return nil
 }
 
 func (e *Engine) replayMutation(payload []byte) error {
+	if len(payload) > 0 && payload[0] == transactionRecordTag {
+		return e.replayTransaction(payload[1:])
+	}
+	return e.replaySingleMutation(payload)
+}
+
+func (e *Engine) replaySingleMutation(payload []byte) error {
 	if len(payload) > 0 && payload[0] == evictionRecordTag {
 		return e.replayEvictionWrite(payload[1:])
 	}

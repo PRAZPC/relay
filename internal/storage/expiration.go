@@ -26,6 +26,8 @@ func (db *DB) SetExpiration(key string, at int64) bool {
 	if !ok {
 		return false
 	}
+	db.saveEntryLocked(key, entry)
+	db.invalidateWatchesLocked(key)
 	db.setDeadlineLocked(key, entry, at)
 	entry.Version++
 	return true
@@ -52,6 +54,8 @@ func (db *DB) expireNextLocked(now time.Time) bool {
 }
 
 func (db *DB) deleteLocked(key string, entry *Entry) {
+	db.saveEntryLocked(key, entry)
+	db.invalidateWatchesLocked(key)
 	db.setDeadlineLocked(key, entry, 0)
 	delete(db.data, key)
 	db.usedBytes -= entry.bytes

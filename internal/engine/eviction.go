@@ -32,10 +32,10 @@ func (e *Engine) setString(args []string) (protocol.Frame, error) {
 		if err := e.logMutation("SET", args); err != nil {
 			return protocol.Frame{}, err
 		}
-	} else if e.aof != nil {
+	} else if e.recordsMutations() {
 		payload := encodeEvictionWrite(key, value, victims)
-		if _, err := e.aof.Append(payload); err != nil {
-			return protocol.Frame{}, errPersistenceWrite
+		if err := e.appendMutation(payload); err != nil {
+			return protocol.Frame{}, err
 		}
 	}
 	e.applyEvictionWrite(key, value, victims)
