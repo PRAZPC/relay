@@ -27,7 +27,29 @@ Replica state is normally held in memory. Expired entries are hidden and may be 
 3. On the replica, run `REPLPREPARE FENCED` over the usual authenticated TLS connection. The replica needs AOF enabled and a data directory without an existing `relay.aof`. Relay writes and syncs its current live dataset as a checkpoint.
 4. Restart the replica with `RELAY_ROLE=primary`, AOF enabled, and the same data directory, TLS settings, and password. Verify its role with `REPLSTATUS` before directing clients and other replicas to it.
 
-The preparation command leaves the running replica read-only. An existing AOF blocks preparation to protect its contents. Automatic failover remains planned.
+The preparation command leaves the running replica read-only. An existing AOF blocks preparation to protect its contents.
+
+### Automatic failover
+
+Enable automatic failover on one designated replica with AOF enabled and its own data directory. The directory should have no existing `relay.aof`. Add these fields to the replica's JSON configuration alongside its normal replication settings.
+
+~~~json
+{
+  "replication": {
+    "primary_addr": "primary.example:7000",
+    "failover_after_ms": 10000,
+    "fence_command": ["/usr/local/bin/relay-fence", "--deployment=example"]
+  }
+}
+~~~
+
+Relay waits for a complete initial checkpoint, then measures the outage from the first failed TCP connection. A poll that reaches the primary resets the timer, including polls that fail at TLS, authentication, or replication. DNS failures also reset the timer. Polling frequency and TCP connection timeouts can extend the time to fail over.
+
+Provide a trusted fencing executable through an absolute path. Relay invokes it directly with the configured arguments followed by the old primary's `host:port`, and allows up to 30 seconds for it to exit. The command must return zero only after infrastructure has prevented the old primary from accepting writes and will keep it fenced across restarts and network recovery. The command must be idempotent. A timeout, failed exit, or inability to verify the fence leaves the replica read-only. Relay may retry after a fresh outage interval. `REPLPREPARE FENCED` is disabled on the designated replica while automatic failover is configured.
+
+After fencing, Relay stops polling the old primary and installs `relay-promoted.aof` before accepting writes. Restarting with the same configuration and data directory resumes as a primary. Verify `role=primary` with `REPLSTATUS`, then direct clients and other replicas to the promoted node. Keep the old primary fenced until it has been rebuilt from the new primary. Endpoint changes and failback are operator-managed.
+
+The new primary has the replica's last applied data. Asynchronous replication can lose writes acknowledged by the old primary before they reached the replica. If the designated replica also exits before it saves the promotion checkpoint, its in-memory copy is lost and recovery requires an operator. Keep backups and test the fence against your deployment before enabling failover.
 
 ## Static clustering
 

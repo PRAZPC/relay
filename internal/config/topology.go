@@ -2,9 +2,12 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"net"
+	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 func (c *Config) ValidateTopology() error {
@@ -16,6 +19,17 @@ func (c *Config) ValidateTopology() error {
 	case "replica":
 		if c.Password == "" || c.Replication.PrimaryAddr == "" || c.TLS.CertFile == "" || c.TLS.KeyFile == "" {
 			return fmt.Errorf("replica requires RELAY_PASSWORD, a primary address, and TLS")
+		}
+	}
+	if c.Replication.FailoverAfterMs != 0 || len(c.Replication.FenceCommand) != 0 {
+		if c.Role != "replica" || !c.Persistence.AOFEnabled || c.DataDir == "" {
+			return fmt.Errorf("automatic failover requires a replica with AOF and a data directory")
+		}
+		if delay := c.Replication.FailoverAfterMs; delay <= 0 || delay > math.MaxInt64/int64(time.Millisecond) {
+			return fmt.Errorf("automatic failover requires a positive failover_after_ms within the supported duration range")
+		}
+		if command := c.Replication.FenceCommand; len(command) == 0 || !filepath.IsAbs(command[0]) {
+			return fmt.Errorf("automatic failover requires a fence_command with an absolute executable path")
 		}
 	}
 	if len(c.ClusterNodes) == 0 {

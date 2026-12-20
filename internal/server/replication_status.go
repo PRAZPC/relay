@@ -47,8 +47,7 @@ func (s *Server) recordReplicaPoll(cursor engine.ReplicationCursor, head int64, 
 	s.replicaStatus.Store(&status)
 }
 
-func (s *Server) replicationStatus(db *engine.Engine) protocol.Frame {
-	role := s.cfg.Role
+func (s *Server) replicationStatus(role string, db *engine.Engine) protocol.Frame {
 	if role == "" {
 		role = "standalone"
 	}

@@ -17,7 +17,7 @@ import (
 	"github.com/PRAZPC/relay/pkg/relayclient"
 )
 
-func (s *Server) runReplica(ctx context.Context, tlsConfig *tls.Config) {
+func (s *Server) runReplica(ctx context.Context, tlsConfig *tls.Config) *engine.Engine {
 	interval := time.Duration(s.cfg.Replication.HeartbeatMs) * time.Millisecond
 	if interval <= 0 {
 		interval = time.Second
@@ -25,32 +25,69 @@ func (s *Server) runReplica(ctx context.Context, tlsConfig *tls.Config) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	var cursor engine.ReplicationCursor
-	for {
+	var unreachableSince time.Time
+	failoverAfter := time.Duration(s.cfg.Replication.FailoverAfterMs) * time.Millisecond
+	for ctx.Err() == nil {
 		head := int64(-1)
 		err := s.refreshReplica(ctx, tlsConfig, &cursor, &head)
-		s.recordReplicaPoll(cursor, head, err, time.Now())
-		if err != nil && ctx.Err() == nil {
+		now := time.Now()
+		s.recordReplicaPoll(cursor, head, err, now)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err != nil {
 			slog.Warn("Relay replica sync failed", "error", err)
+		}
+		if failoverAfter == 0 || !errors.Is(err, errPrimaryUnreachable) || s.replica.Load() == nil {
+			unreachableSince = time.Time{}
+		} else if unreachableSince.IsZero() {
+			unreachableSince = now
+		} else if now.Sub(unreachableSince) >= failoverAfter {
+			if err := s.fencePrimary(ctx); err == nil {
+				slog.Info("Relay automatic failover fenced primary", "primary", s.cfg.Replication.PrimaryAddr)
+				return s.promoteReplica(ctx, ticker.C)
+			} else if ctx.Err() == nil {
+				slog.Warn("Relay automatic failover could not fence primary", "error", err)
+				unreachableSince = time.Now()
+			}
 		}
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case <-ticker.C:
 		}
 	}
+	return nil
 }
 
 func (s *Server) refreshReplica(parent context.Context, tlsConfig *tls.Config, cursor *engine.ReplicationCursor, head *int64) error {
 	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
-	dialer := tls.Dialer{Config: tlsConfig}
-	conn, err := dialer.DialContext(ctx, "tcp", s.cfg.Replication.PrimaryAddr)
+	address := s.cfg.Replication.PrimaryAddr
+	host, _, err := net.SplitHostPort(address)
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
-	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	var dialer net.Dialer
+	transport, err := dialer.DialContext(ctx, "tcp", address)
+	if err != nil {
+		var dnsErr *net.DNSError
+		if parent.Err() == nil && !errors.As(err, &dnsErr) {
+			return fmt.Errorf("%w: %w", errPrimaryUnreachable, err)
+		}
+		return err
+	}
+	defer transport.Close()
+	stop := context.AfterFunc(ctx, func() { _ = transport.Close() })
 	defer stop()
+	if tlsConfig.ServerName == "" {
+		tlsConfig = tlsConfig.Clone()
+		tlsConfig.ServerName = host
+	}
+	conn := tls.Client(transport, tlsConfig)
+	if err := conn.HandshakeContext(ctx); err != nil {
+		return err
+	}
 	deadline, _ := ctx.Deadline()
 	if err := conn.SetDeadline(deadline); err != nil {
 		return err
