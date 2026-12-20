@@ -21,6 +21,7 @@ import (
 	"github.com/PRAZPC/relay/internal/eviction"
 	"github.com/PRAZPC/relay/internal/protocol"
 	"github.com/PRAZPC/relay/internal/pubsub"
+	"github.com/PRAZPC/relay/internal/transaction"
 )
 
 const (
@@ -198,6 +199,8 @@ func (s *Server) handleConnection(conn net.Conn, db *engine.Engine) {
 
 	parser := protocol.NewParser(conn)
 	encoder := protocol.NewEncoder(conn)
+	var tx transaction.ConnectionState
+	defer tx.Reset()
 	var subscriber *pubsub.Subscriber
 	defer func() {
 		if subscriber != nil {
@@ -226,16 +229,29 @@ func (s *Server) handleConnection(conn net.Conn, db *engine.Engine) {
 		args, err := protocol.CommandArgs(request)
 		var response protocol.Frame
 		if err != nil {
+			if tx.Active {
+				tx.Reject()
+			}
 			response = errorFrame("ERR " + err.Error())
 		} else {
 			args[0] = strings.ToUpper(args[0])
 			switch {
 			case subscribed && !subscriptionCommand(args[0]) && args[0] != "PING" && args[0] != "QUIT":
 				response = errorFrame("ERR command unavailable while subscribed")
-			case args[0] == "AUTH":
+			case args[0] == "AUTH" && !tx.Active:
+				tx.Unwatch()
 				response = handleAuth(args, credential, &authenticated, s.cfg.Password != "")
 			case !authenticated && args[0] != "QUIT":
 				response = errorFrame("NOAUTH authentication required")
+			case args[0] == "QUIT" && len(args) == 1:
+				response = executeRequest(db, args)
+			case tx.Active || transactionCommand(args[0]):
+				role, active := s.nodeRole(db)
+				if role == "replica" || len(s.cfg.ClusterNodes) != 0 {
+					response = errorFrame("ERR transactions unavailable on this node")
+					break
+				}
+				response = executeTransactionCommand(active, &tx, args)
 			case subscriptionCommand(args[0]) || args[0] == "PUBLISH":
 				role, _ := s.nodeRole(db)
 				if role == "replica" || len(s.cfg.ClusterNodes) != 0 {

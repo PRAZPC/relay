@@ -45,7 +45,7 @@ Dashboard CI is deferred until dashboard application source and a package lockfi
 - Prepare a replica checkpoint for operator-controlled promotion.
 - Support opt-in automatic failover to a designated replica with external fencing.
 - Support node-local Pub/Sub over TCP, with bounded delivery queues and disconnect cleanup.
-- Integrate transactions with client lifecycle and test their execution and durability semantics.
+- Support connection-scoped transactions, optimistic key watches, and atomic AOF recovery and replication.
 - Add key migration and recovery to static hash-slot routing.
 - Document the consistency and availability tradeoffs before describing these features as supported.
 

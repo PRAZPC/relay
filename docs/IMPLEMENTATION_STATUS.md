@@ -26,7 +26,7 @@ The server syncs writes and expiration changes to an append-only file by default
 | Area | Current state | Work needed |
 |---|---|---|
 | TCP server | Supports the current single-node command set and pipelined requests. | Add configurable limits/timeouts and broader operational coverage. |
-| Command engine | Supports string, key, expiration, and collection commands over TCP, including atomic string batches and conditional writes. | Implement transactions. |
+| Command engine | Supports string, key, expiration, and collection commands over TCP, including conditional writes and atomic transactions. | Measure latency and resource use for larger batches. |
 | Data store | Strings, lists, sets, hashes, and sorted sets are available over TCP. | Improve large collection operations. |
 | Vector search | Durable fixed-dimension vector indexes provide exact cosine similarity search. | Measure throughput on larger indexes. |
 | Go SDK and CLI | The SDK sends binary-safe commands with context cancellation, TLS, and authentication. The CLI uses the SDK. | Add cluster-aware connection routing. |
@@ -35,7 +35,7 @@ The server syncs writes and expiration changes to an append-only file by default
 | Persistence | Synced AOF writes and startup replay cover strings, collections, deletes, expiration deadlines, and evictions. Compaction replaces mutation history with a snapshot and recovery replays later writes. | Measure compaction pauses on larger datasets. |
 | Replication | Read-only replicas resume from an AOF cursor, report lag, and support manual promotion and opt-in automatic failover with external fencing. | Client rediscovery and failback are operator-managed. |
 | Pub/Sub | Exact and glob subscriptions, publishing, and unsubscribe work over TCP on writable nodes outside static clustering. Per-connection queues bound slow subscribers. | Add a streaming subscription API to the Go SDK and CLI. |
-| Transactions | A transaction state package exists. | Integrate it with connection state and implement atomic execution and recovery. |
+| Transactions | Writable nodes outside static clustering support `MULTI`, `EXEC`, `DISCARD`, `WATCH`, and `UNWATCH`. Successful mutations commit and replicate as one AOF record. | Add transaction helpers to the Go SDK. |
 | Cluster | Static hash-slot routing, topology replies, and cross-slot checks work over TCP. | Add membership changes, migration, and failover. |
 | Admin API | Handler and metrics types exist. | Start and wire the HTTP service to live node state; add endpoint tests and access controls. |
 | Dashboard | Only package/config files are present; no app pages or UI source are checked in. | Build the actual dashboard and connect it to the admin API, or keep it marked planned. |

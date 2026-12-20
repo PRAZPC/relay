@@ -19,6 +19,7 @@ type Engine struct {
 	db             *storage.DB
 	strings        *storage.StringCmds
 	aof            *persistence.AOF
+	batch          *transactionRecord
 	maxMemoryBytes uint64
 	evictionPolicy eviction.EvictionPolicy
 }

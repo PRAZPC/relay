@@ -138,6 +138,22 @@ Use a dedicated connection for subscriptions and read frames continuously. An ex
 
 Each connection can hold up to 1,024 subscriptions. Channel and pattern names are limited to 1,024 bytes. An outgoing queue holds up to 128 deliveries and respects `protocol.max_client_output_bytes`. A full queue drops new deliveries to that subscriber so other clients can keep publishing. Delivery is best-effort with no redelivery.
 
+## Transactions
+
+Use one connection for the full transaction. Transactions are available on standalone and primary nodes outside static clustering.
+
+| Command | Behavior |
+|---|---|
+| `WATCH key [key ...]` | Watch keys before `MULTI`, including keys that do not exist yet. Repeating `WATCH` for a key preserves its original watch. |
+| `UNWATCH` | Clear all watches before `MULTI`. |
+| `MULTI` | Start queuing data commands. Each accepted command returns `QUEUED`. |
+| `EXEC` | Check the watched keys, then run queued commands in order as one isolated batch. Returns an array of replies, or a null array if a watched key changed or expired. |
+| `DISCARD` | Drop all queued commands and clear watches. |
+
+Reads inside a transaction see earlier writes from the same batch. Other clients cannot see partial changes. If a queued command is rejected, a command fails during execution, or the AOF commit fails, `EXEC` returns an `EXECABORT` error and rolls back all writes. A commit with AOF enabled is synced and replicated as one record. Upgrade the primary and replicas before sending transactions that write data.
+
+`EXEC`, `DISCARD`, and disconnect clear the connection's watches and queue. Pub/Sub, compaction, and replication commands cannot be queued. Each connection can queue up to 256 commands and watch up to 1,024 keys. Queued commands and watched keys each have a 16 MiB budget including per-item overhead. The `EXEC` result must fit within one protocol frame.
+
 ## Key expiration
 
 | Command | Result |

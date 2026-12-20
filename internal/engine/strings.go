@@ -165,7 +165,7 @@ func (e *Engine) commitStringWrite(pairs []string, deadline int64, now time.Time
 			return errMemoryLimit
 		}
 	}
-	if e.aof != nil {
+	if e.recordsMutations() {
 		payload := binary.BigEndian.AppendUint64([]byte{stringWriteRecordTag}, uint64(deadline))
 		payload = binary.BigEndian.AppendUint16(payload, uint16(len(pairs)))
 		for _, field := range pairs {
@@ -174,8 +174,8 @@ func (e *Engine) commitStringWrite(pairs []string, deadline int64, now time.Time
 		for _, victim := range victims {
 			payload = appendEvictionField(payload, victim)
 		}
-		if _, err := e.aof.Append(payload); err != nil {
-			return errPersistenceWrite
+		if err := e.appendMutation(payload); err != nil {
+			return err
 		}
 	}
 	e.applyStringWrite(pairs, deadline, victims)

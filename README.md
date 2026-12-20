@@ -4,7 +4,7 @@ Relay is a Go project for building an in-memory key-value server inspired by Red
 
 ## Status
 
-Relay stores data in memory and recovers acknowledged writes from an append-only file (AOF). It supports standalone nodes, read-only replicas with incremental AOF sync and optional fenced failover, and static hash-slot clusters. Writable nodes outside static clustering support [Pub/Sub](docs/protocol.md#pubsub). Transactions and the dashboard are planned.
+Relay stores data in memory and recovers acknowledged writes from an append-only file (AOF). It supports standalone nodes, read-only replicas with incremental AOF sync and optional fenced failover, and static hash-slot clusters. Writable nodes outside static clustering support [Pub/Sub](docs/protocol.md#pubsub) and [transactions](docs/protocol.md#transactions). The dashboard is planned.
 
 ## Run Relay
 

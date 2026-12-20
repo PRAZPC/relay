@@ -97,7 +97,7 @@ func (e *Engine) applyCollection(key string, value storage.Value, present, reset
 const collectionRecordTag byte = 1
 
 func (e *Engine) logCollectionWrite(command string, args []string, reset bool, victims []string) error {
-	if e.aof == nil {
+	if !e.recordsMutations() {
 		return nil
 	}
 	// Network requests have at most 1,024 arguments. The two header bytes
@@ -113,10 +113,7 @@ func (e *Engine) logCollectionWrite(command string, args []string, reset bool, v
 	for _, victim := range victims {
 		payload = appendEvictionField(payload, victim)
 	}
-	if _, err := e.aof.Append(payload); err != nil {
-		return errPersistenceWrite
-	}
-	return nil
+	return e.appendMutation(payload)
 }
 
 func (e *Engine) replayCollectionWrite(payload []byte) error {
