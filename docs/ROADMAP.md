@@ -44,7 +44,8 @@ Dashboard CI is deferred until dashboard application source and a package lockfi
 - Incremental replication reports lag and replica status over TCP.
 - Prepare a replica checkpoint for operator-controlled promotion.
 - Support opt-in automatic failover to a designated replica with external fencing.
-- Integrate Pub/Sub and transactions with client lifecycle and test expected semantics.
+- Support node-local Pub/Sub over TCP, with bounded delivery queues and disconnect cleanup.
+- Integrate transactions with client lifecycle and test their execution and durability semantics.
 - Add key migration and recovery to static hash-slot routing.
 - Document the consistency and availability tradeoffs before describing these features as supported.
 

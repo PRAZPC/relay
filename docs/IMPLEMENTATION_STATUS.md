@@ -34,7 +34,8 @@ The server syncs writes and expiration changes to an append-only file by default
 | Expiration and eviction | TTL commands work over TCP. Relay removes expired keys during access and through bounded background cleanup. The dataset budget supports `noeviction`, LRU, and LFU, including policies limited to keys with deadlines. | Measure accounting and eviction behavior on larger datasets. |
 | Persistence | Synced AOF writes and startup replay cover strings, collections, deletes, expiration deadlines, and evictions. Compaction replaces mutation history with a snapshot and recovery replays later writes. | Measure compaction pauses on larger datasets. |
 | Replication | Read-only replicas resume from an AOF cursor, report lag, and support manual promotion and opt-in automatic failover with external fencing. | Client rediscovery and failback are operator-managed. |
-| Pub/Sub and transactions | Separate modules exist. | Integrate with per-client server state and verify concurrency/semantics. |
+| Pub/Sub | Exact and glob subscriptions, publishing, and unsubscribe work over TCP on writable nodes outside static clustering. Per-connection queues bound slow subscribers. | Add a streaming subscription API to the Go SDK and CLI. |
+| Transactions | A transaction state package exists. | Integrate it with connection state and implement atomic execution and recovery. |
 | Cluster | Static hash-slot routing, topology replies, and cross-slot checks work over TCP. | Add membership changes, migration, and failover. |
 | Admin API | Handler and metrics types exist. | Start and wire the HTTP service to live node state; add endpoint tests and access controls. |
 | Dashboard | Only package/config files are present; no app pages or UI source are checked in. | Build the actual dashboard and connect it to the admin API, or keep it marked planned. |

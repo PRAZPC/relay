@@ -120,6 +120,24 @@ Numeric fields are integers. A value of `-1` indicates no measurement. A replica
 
 `REPLPREPARE FENCED` saves the replica's live dataset to a new AOF for manual promotion. It returns `OK` once the checkpoint is installed. Run it only after fencing the old primary. A replica configured for automatic failover rejects this command. [Manual promotion steps](DEPLOYMENT.md#manual-promotion)
 
+## Pub/Sub
+
+Pub/Sub is available over TCP on standalone and primary nodes outside static clustering. Subscriptions and messages are local to the node. AOF, replication, and failover do not carry them across nodes or restarts.
+
+| Command | Behavior |
+|---|---|
+| `SUBSCRIBE channel [channel ...]` | Subscribe to exact, case-sensitive channel names. |
+| `PSUBSCRIBE pattern [pattern ...]` | Subscribe to case-sensitive glob patterns with `*`, `?`, and character classes. Wildcards do not cross `/`. |
+| `UNSUBSCRIBE [channel ...]` | Remove the named exact subscriptions, or all exact subscriptions if no names are given. |
+| `PUNSUBSCRIBE [pattern ...]` | Remove the named pattern subscriptions, or all pattern subscriptions if no patterns are given. |
+| `PUBLISH channel payload` | Queue a binary-safe payload. Returns the number of deliveries accepted into subscriber queues. Each matching subscription can receive a delivery. |
+
+Each subscription command returns one acknowledgment array per name in the form `[command, name, count]`. The first field is the lowercase command, and the integer count includes both exact and pattern subscriptions on the connection. An argument-free unsubscribe with no matching subscriptions returns one acknowledgment with a null name.
+
+Use a dedicated connection for subscriptions and read frames continuously. An exact subscription receives `["message", channel, payload]`. A pattern subscription receives `["pmessage", pattern, channel, payload]`. While subscribed, the connection accepts subscription commands, `PING`, and `QUIT`. After the last unsubscribe acknowledgment, it accepts ordinary commands again. Disconnecting removes all subscriptions on that connection. Publish from a separate connection, such as the Go client's `Do` method.
+
+Each connection can hold up to 1,024 subscriptions. Channel and pattern names are limited to 1,024 bytes. An outgoing queue holds up to 128 deliveries and respects `protocol.max_client_output_bytes`. A full queue drops new deliveries to that subscriber so other clients can keep publishing. Delivery is best-effort with no redelivery.
+
 ## Key expiration
 
 | Command | Result |
