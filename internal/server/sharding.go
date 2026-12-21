@@ -14,15 +14,18 @@ func (s *Server) clusterReply(args []string) *protocol.Frame {
 		return nil
 	}
 	if args[0] == "CLUSTER" {
-		if len(args) != 2 || !strings.EqualFold(args[1], "SLOTS") {
-			reply := errorFrame("ERR use CLUSTER SLOTS")
+		if len(args) == 3 && strings.EqualFold(args[1], "KEYSLOT") {
+			reply := protocol.Frame{Type: ':', Value: []byte(strconv.Itoa(int(cluster.HashSlot(args[2]))))}
 			return &reply
 		}
-		fields := make([]protocol.Frame, 0, len(s.cfg.ClusterNodes)*3)
-		for index, node := range s.cfg.ClusterNodes {
-			start := (index*cluster.NumSlots + len(s.cfg.ClusterNodes) - 1) / len(s.cfg.ClusterNodes)
-			end := ((index+1)*cluster.NumSlots+len(s.cfg.ClusterNodes)-1)/len(s.cfg.ClusterNodes) - 1
-			for _, field := range []string{strconv.Itoa(start), strconv.Itoa(end), node} {
+		if len(args) != 2 || !strings.EqualFold(args[1], "SLOTS") {
+			reply := errorFrame("ERR use CLUSTER SLOTS or CLUSTER KEYSLOT key")
+			return &reply
+		}
+		ranges := s.cfg.ClusterSlotRanges()
+		fields := make([]protocol.Frame, 0, len(ranges)*3)
+		for _, slots := range ranges {
+			for _, field := range []string{strconv.Itoa(int(slots.Start)), strconv.Itoa(int(slots.End)), slots.Owner} {
 				fields = append(fields, protocol.Frame{Type: '$', Value: []byte(field)})
 			}
 		}
@@ -39,7 +42,7 @@ func (s *Server) clusterReply(args []string) *protocol.Frame {
 			return &reply
 		}
 	}
-	owner := s.cfg.ClusterNodes[int(slot)*len(s.cfg.ClusterNodes)/cluster.NumSlots]
+	owner := s.cfg.ClusterSlotOwner(slot)
 	if owner == s.cfg.AdvertisedAddress() {
 		return nil
 	}

@@ -65,4 +65,20 @@ Give each node the same ordered `cluster_nodes` list and its own `listen_addr`, 
 
 Configure the second with listen port 7001 and its own data directory. Start both with `RELAY_CONFIG` pointing to their respective JSON files. Relay divides 16,384 slots into contiguous ranges. Query `CLUSTER SLOTS` to discover owners or follow `MOVED` errors. For multi-key commands, a shared nonempty hash tag such as `{account}:balance` and `{account}:name` puts keys in the same slot.
 
-Use a fixed node list and order for existing datasets. Changing either can remap keys. This mode provides routing with independent per-node persistence. Online migration, dynamic membership, and automatic failover remain planned.
+Use a fixed node list and order for existing datasets. Changing either can remap keys. This mode provides routing with independent per-node persistence. Online migration, dynamic membership, and cluster failover remain planned.
+
+### Offline slot migration
+
+1. Run `CLUSTER KEYSLOT key` to find the slot and `CLUSTER SLOTS` to confirm its current owner. Choose a destination from the existing `cluster_nodes` list and verify it has enough memory and disk space for the incoming keys.
+2. Stop all cluster nodes and back up the source and destination AOFs. Use the current Relay version for the migration and for both nodes afterward. Make both existing AOFs available to the migration process. If you transfer the files to a maintenance host, restart the cluster only after installing the resulting AOFs back on both nodes.
+3. Run the move from the repository root. The example moves slot `1234` from `shard-1` to `shard-2`.
+
+   ~~~sh
+   go run ./cmd/relay-migrate -source ./data/shard-1/relay.aof -destination ./data/shard-2/relay.aof -slot 1234
+   ~~~
+
+4. After success, add `"cluster_slot_owners": {"1234": "127.0.0.1:7001"}` to every node's JSON configuration, merging with any existing overrides. Restart the nodes and verify the new owner with `CLUSTER SLOTS` before resuming traffic.
+
+The tool takes both AOF locks and syncs each destination entry before syncing its source deletion. It preserves binary values, collection types, and absolute expiration deadlines. It checks for conflicting live values or deadlines before starting. If interrupted or a write fails, keep the nodes stopped and rerun with the same slot and AOF files. On retry, an identical destination entry allows the pending source deletion to finish. Keys already removed from the source stay at the destination. A conflicting value requires operator review. If you abandon an incomplete move, restore both backups before restarting with the original routing.
+
+The move applies to an entire hash slot. A key whose encoded entry exceeds the 64 MiB AOF record limit cannot be transferred by this tool. The destination's normal memory policy resumes when it restarts. Fragmented overrides can produce at most 341 ranges in `CLUSTER SLOTS`.

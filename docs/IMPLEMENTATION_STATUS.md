@@ -36,7 +36,7 @@ The server syncs writes and expiration changes to an append-only file by default
 | Replication | Read-only replicas resume from an AOF cursor, report lag, and support manual promotion and opt-in automatic failover with external fencing. | Client rediscovery and failback are operator-managed. |
 | Pub/Sub | Exact and glob subscriptions, publishing, and unsubscribe work over TCP on writable nodes outside static clustering. Per-connection queues bound slow subscribers. | Add a streaming subscription API to the Go SDK and CLI. |
 | Transactions | Writable nodes outside static clustering support `MULTI`, `EXEC`, `DISCARD`, `WATCH`, and `UNWATCH`. Successful mutations commit and replicate as one AOF record. | Add transaction helpers to the Go SDK. |
-| Cluster | Static hash-slot routing, topology replies, and cross-slot checks work over TCP. | Add membership changes, migration, and failover. |
+| Cluster | Static hash-slot routing supports per-slot overrides. An offline tool moves a slot between AOFs and can resume an interrupted transfer. | Add online migration, membership changes, and cluster failover. |
 | Admin API | Handler and metrics types exist. | Start and wire the HTTP service to live node state; add endpoint tests and access controls. |
 | Dashboard | Only package/config files are present; no app pages or UI source are checked in. | Build the actual dashboard and connect it to the admin API, or keep it marked planned. |
 | Deployment | A root Compose file exists. | Add/verify the Docker build definition and ensure documented deployment files exist. |

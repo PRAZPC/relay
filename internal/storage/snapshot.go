@@ -60,6 +60,16 @@ func (db *DB) Snapshot(now time.Time, visit func(SnapshotEntry) error) error {
 
 // RestoreSnapshot restores an entry before the newer AOF mutations are replayed.
 func (db *DB) RestoreSnapshot(row SnapshotEntry) error {
+	return db.restoreSnapshot(row, false)
+}
+
+// InstallMigratedEntry installs a record whose destination was checked before
+// it was written. During replay an older, expired version may still be stored.
+func (db *DB) InstallMigratedEntry(row SnapshotEntry) error {
+	return db.restoreSnapshot(row, true)
+}
+
+func (db *DB) restoreSnapshot(row SnapshotEntry, replace bool) error {
 	var value any
 	switch row.Type {
 	case TypeString:
@@ -107,8 +117,11 @@ func (db *DB) RestoreSnapshot(row SnapshotEntry) error {
 	}
 	db.mu.Lock()
 	defer db.mu.Unlock()
-	if db.data[row.Key] != nil {
-		return errors.New("duplicate snapshot key")
+	if previous := db.data[row.Key]; previous != nil {
+		if !replace {
+			return errors.New("duplicate snapshot key")
+		}
+		db.deleteLocked(row.Key, previous)
 	}
 	entry := &Entry{
 		Value: stored, Version: row.Version, lastUsed: row.LastUsed,

@@ -46,7 +46,8 @@ Dashboard CI is deferred until dashboard application source and a package lockfi
 - Support opt-in automatic failover to a designated replica with external fencing.
 - Support node-local Pub/Sub over TCP, with bounded delivery queues and disconnect cleanup.
 - Support connection-scoped transactions, optimistic key watches, and atomic AOF recovery and replication.
-- Add key migration and recovery to static hash-slot routing.
+- Support offline slot migration with resumable AOF transfers and static slot owner overrides.
+- Add online slot migration with coordinated routing updates.
 - Document the consistency and availability tradeoffs before describing these features as supported.
 
 ### 6. Release readiness
