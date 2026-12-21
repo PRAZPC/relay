@@ -15,22 +15,23 @@ import (
 
 // Config holds the main configuration for Relay.
 type Config struct {
-	NodeID         string            `json:"node_id"`
-	Role           string            `json:"role"`
-	ListenAddr     string            `json:"listen_addr"`
-	AdminAddr      string            `json:"admin_addr"`
-	DataDir        string            `json:"data_dir"`
-	Shards         int               `json:"shards"`
-	MaxMemoryBytes uint64            `json:"max_memory_bytes"`
-	EvictionPolicy string            `json:"eviction_policy"`
-	Protocol       ProtocolConfig    `json:"protocol"`
-	Persistence    PersistenceConfig `json:"persistence"`
-	Replication    ReplicationConfig `json:"replication"`
-	ClusterNodes   []string          `json:"cluster_nodes"`
-	ClusterAddress string            `json:"cluster_address"`
-	Logging        LoggingConfig     `json:"logging"`
-	Password       string            `json:"-"`
-	TLS            TLSConfig         `json:"tls"`
+	NodeID            string            `json:"node_id"`
+	Role              string            `json:"role"`
+	ListenAddr        string            `json:"listen_addr"`
+	AdminAddr         string            `json:"admin_addr"`
+	DataDir           string            `json:"data_dir"`
+	Shards            int               `json:"shards"`
+	MaxMemoryBytes    uint64            `json:"max_memory_bytes"`
+	EvictionPolicy    string            `json:"eviction_policy"`
+	Protocol          ProtocolConfig    `json:"protocol"`
+	Persistence       PersistenceConfig `json:"persistence"`
+	Replication       ReplicationConfig `json:"replication"`
+	ClusterNodes      []string          `json:"cluster_nodes"`
+	ClusterSlotOwners map[uint16]string `json:"cluster_slot_owners"`
+	ClusterAddress    string            `json:"cluster_address"`
+	Logging           LoggingConfig     `json:"logging"`
+	Password          string            `json:"-"`
+	TLS               TLSConfig         `json:"tls"`
 }
 
 type TLSConfig struct {

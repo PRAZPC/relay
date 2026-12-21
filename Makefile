@@ -10,10 +10,12 @@ GOMOD=$(GOCMD) mod
 SERVER=relay-server
 CLI=relay-cli
 BENCH=relay-bench
+MIGRATE=relay-migrate
 
 SERVER_PKG=./cmd/relay-server
 CLI_PKG=./cmd/relay-cli
 BENCH_PKG=./cmd/relay-bench
+MIGRATE_PKG=./cmd/relay-migrate
 
 BINDIR=bin
 
@@ -28,7 +30,10 @@ install-cli:
 install-bench:
 	$(GOBUILD) -o $(BINDIR)/$(BENCH) $(BENCH_PKG)
 
-install: install-server install-cli install-bench
+install-migrate:
+	$(GOBUILD) -o $(BINDIR)/$(MIGRATE) $(MIGRATE_PKG)
+
+install: install-server install-cli install-bench install-migrate
 
 run:
 	$(GOBUILD) -o $(BINDIR)/$(SERVER) $(SERVER_PKG)
@@ -45,6 +50,7 @@ build:
 	$(GOBUILD) -o $(BINDIR)/$(SERVER) $(SERVER_PKG)
 	$(GOBUILD) -o $(BINDIR)/$(CLI) $(CLI_PKG)
 	$(GOBUILD) -o $(BINDIR)/$(BENCH) $(BENCH_PKG)
+	$(GOBUILD) -o $(BINDIR)/$(MIGRATE) $(MIGRATE_PKG)
 
 fmt:
 	$(GOCMD)fmt -w ./cmd ./internal ./pkg

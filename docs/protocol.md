@@ -101,7 +101,7 @@ go run ./cmd/relay-cli 127.0.0.1:7000 VSEARCH embeddings 2 1 0
 
 `AUTH password` authenticates the current connection when the server has a password. Successful authentication returns `OK`. An unauthenticated request receives `NOAUTH`, and a bad password receives `WRONGPASS`.
 
-In static cluster mode, `CLUSTER SLOTS` returns repeating start slot, end slot, and advertised address entries. A node returns `MOVED slot host:port` when another node owns the key's slot. Multi-key commands require matching slots and return `CROSSSLOT` when keys differ. The CLI and SDK expose the response so callers can choose the destination.
+In static cluster mode, `CLUSTER KEYSLOT key` returns the integer slot for a key. `CLUSTER SLOTS` returns repeating start slot, end slot, and advertised address entries, including any configured slot owner overrides. A node returns `MOVED slot host:port` when another node owns the key's slot. Multi-key commands require matching slots and return `CROSSSLOT` when keys differ. The CLI and SDK expose the response so callers can choose the destination. [Offline slot migration](DEPLOYMENT.md#offline-slot-migration)
 
 ## Replication status
 

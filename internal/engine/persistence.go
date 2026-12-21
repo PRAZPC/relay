@@ -76,6 +76,9 @@ func (e *Engine) replayMutation(payload []byte) error {
 	if len(payload) > 0 && payload[0] == transactionRecordTag {
 		return e.replayTransaction(payload[1:])
 	}
+	if len(payload) > 0 && payload[0] == migrationRecordTag {
+		return e.replayMigratedEntry(payload[1:])
+	}
 	return e.replaySingleMutation(payload)
 }
 
