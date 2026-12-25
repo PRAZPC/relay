@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 245">
+<title>Relay storage layers</title><defs>
+<linearGradient id="top" x2="1" y2="1"><stop stop-color="#c1b5ff"/><stop offset=".52" stop-color="#9379fc"/><stop offset="1" stop-color="#6441ea"/></linearGradient>
+<linearGradient id="edge"><stop stop-color="#805eeb"/><stop offset=".49" stop-color="#6443d9"/><stop offset=".51" stop-color="#4124a8"/><stop offset="1" stop-color="#7454ed"/></linearGradient>
+<g id="disk"><path fill="url(#edge)" d="M88 78v19q0 5 7 9l77 41q8 4 16 0l77-41q7-4 7-9V78Z"/>
+<path fill="url(#top)" stroke="#dacfff" stroke-width="1.4" d="M93 71l79-42q8-4 16 0l79 42q10 6 0 12l-79 42q-8 4-16 0L93 83q-10-6 0-12Z"/>
+<path stroke="#b5a3ff" stroke-width="4" stroke-linecap="round" d="m106 98 11 6"/><g fill="#e4e2ff"><circle cx="246" cy="103" r="2.5"/><circle cx="255" cy="98" r="2.5"/></g></g>
+<g id="trace" stroke="#927bf9" stroke-width="1.15" fill="none"><path d="M160 150 69 199H25m76-88-39-21H21m124-4-64-35V27m35 98-54 29H38m143 22-63 34v20"/><g fill="#e7e1ff"><circle cx="25" cy="199" r="4"/><circle cx="21" cy="90" r="4"/><circle cx="81" cy="27" r="4"/><circle cx="38" cy="154" r="4"/><circle cx="118" cy="230" r="4"/></g></g>
+</defs>
+<g opacity=".7"><use href="#trace"/><use href="#trace" transform="translate(360 0) scale(-1 1)"/></g>
+<use href="#disk" y="66"/><use href="#disk" y="33"/><use href="#disk"/>
+<path d="m152 71 22 12-22 12m29-4 26-14" fill="none" stroke="white" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" transform="translate(-3 -4)"/>
+</svg>

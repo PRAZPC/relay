@@ -1,0 +1,10 @@
+package engine
+import (
+"time"
+"github.com/PRAZPC/relay/internal/storage"
+)
+func(e *Engine) Inspect() []storage.SnapshotEntry{
+ var rows []storage.SnapshotEntry
+ e.db.Snapshot(time.Now(),func(row storage.SnapshotEntry)error{rows=append(rows,row);return nil})
+ return rows
+}

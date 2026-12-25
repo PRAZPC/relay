@@ -1,0 +1,7 @@
+src/generated.json
+public/wasm_exec.js
+package-lock.json
+dist
+.astro
+.cache
+screens

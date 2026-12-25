@@ -1,0 +1,10 @@
+package server
+import (
+"github.com/PRAZPC/relay/internal/engine"
+"github.com/PRAZPC/relay/internal/transaction"
+"github.com/PRAZPC/relay/internal/protocol"
+)
+func Local(db *engine.Engine, tx *transaction.ConnectionState,args []string) protocol.Frame {
+ if tx.Active||transactionCommand(args[0]){return executeTransactionCommand(db,tx,args)}
+ return executeRequest(db,args)
+}

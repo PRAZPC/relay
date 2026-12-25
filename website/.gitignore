@@ -1,0 +1,7 @@
+dist/
+.astro/
+.cache/
+public/relay.wasm
+public/wasm_exec.js
+src/generated.json
+screens/

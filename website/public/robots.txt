@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://prazpc.github.io/relay/sitemap.xml
