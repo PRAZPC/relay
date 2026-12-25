@@ -1,0 +1,68 @@
+---
+import '@fontsource-variable/inter/index.css'
+import '../styles.css'
+import {pages,icon,repo,source,href,slug} from '../render'
+import info from '../generated.json'
+import {commands} from '../commands'
+export function getStaticPaths(){return pages.map((p,i)=>({params:{path:p.path||undefined},props:{i}}))}
+const {i}=Astro.props
+const p=pages[i], home=!p.path,wide=['playground','commands'].includes(p.path)
+const nav=[['','Documentation'],['commands','Commands'],['architecture','Architecture'],['playground','Playground'],['roadmap','Roadmap']]
+const active=nav.slice(1).find(([path])=>p.path.startsWith(path))?.[0]||''
+const heads:{id:string,name:string,level:string}[]=[]
+const body=p.html.replace(/<h([23])>(.*?)<\/h\1>/g,(_,level,name)=>{const id=slug(name);heads.push({id,level,name});return `<h${level} id="${id}">${name}</h${level}>`}).replaceAll('<table>','<div class="scroll"><table>').replaceAll('</table>','</table></div>')
+const groups=[...new Set(pages.map(q=>q.group))]
+const groupIcons=['Rocket','Boxes','Database','SquareTerminal','Workflow','Network','CodeXml','Settings','GitPullRequest','Map','Play']
+const edit=repo+'/edit/'+info.branch+'/website/'+p.edit
+const canonical=new URL(href(p.path),Astro.site)
+const title=(home?'Relay':p.title)+' · Relay Documentation'
+const tools=`<button id="copylink">${icon('Link',15)} Copy page link</button><a href="${source(p.file)}">${icon('FileCode',15)} View source</a><a href="${edit}">${icon('Pencil',15)} Edit on GitHub</a><a href="#top">${icon('ArrowUp',15)} Back to top</a>`
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>{title}</title><meta name="description" content={p.desc}/><link rel="canonical" href={canonical}/><meta property="og:title" content={title}/><meta property="og:description" content={p.desc}/><meta property="og:url" content={canonical}/><meta property="og:type" content="website"/><link rel="icon" href="/relay/logo.svg"/>
+<script is:inline>try{const t=localStorage.theme;document.documentElement.dataset.theme=t&&t!=='system'?t:matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'}catch{}</script>
+</head>
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
+<header><div class="head">
+<button id="menu" aria-label="Open navigation" aria-expanded="false" set:html={icon('Menu',21)}/>
+<a class="brand" href="/relay/"><img src="/relay/logo.svg" width="31" height="31" alt=""/>Relay <span>Docs</span></a>
+<nav aria-label="Main">{nav.map(([url,t])=><a class:list={{current:active===url}} href={href(url)}>{t}</a>)}</nav>
+<button id="search" aria-label="Search documentation"><Fragment set:html={icon('Search')}/><span>Search docs</span><kbd>Ctrl K</kbd></button>
+<a href={repo} aria-label="Relay on GitHub"><svg fill="currentColor" width="21" height="21" viewBox="0 0 24 24"><path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.25.8-.57v-2.2c-3.34.72-4.04-1.42-4.04-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.84 1.23 1.84 1.23 1.07 1.83 2.8 1.3 3.49 1 .11-.77.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.13-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.25 2.88.12 3.18a4.64 4.64 0 0 1 1.24 3.22c0 4.61-2.8 5.62-5.48 5.92.43.38.82 1.11.82 2.24v3.33c0 .32.2.68.82.57A12 12 0 0 0 12 .5"/></svg></a>
+<label class="theme"><Fragment set:html={icon('SunMoon',20)}/><select aria-label="Theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+</div></header>
+<div id="shade"></div>
+<div class:list={['shell',{wide}]}>
+<aside id="side" aria-label="Documentation">
+<div class="mobile">{nav.map(([url,t])=><a href={href(url)}>{t}</a>)}</div>
+{groups.map((g,j)=><details open={g===p.group||j<2} data-group={g}>
+<summary><Fragment set:html={icon(groupIcons[j])}/>{g}<Fragment set:html={icon('ChevronDown',14)}/></summary>
+{g==='Commands'&&<input aria-label="Filter commands" placeholder="Filter commands"/>}
+{pages.filter(q=>q.group===g).map(q=><a href={href(q.path)} aria-current={q===p?'page':undefined}>{q.title}</a>)}
+</details>)}
+<small>Development · {info.commit.slice(0,7)}</small>
+</aside>
+<main id="main">
+<div class="crumb"><a href="/relay/" aria-label="Documentation home" set:html={icon('House',15)}/><Fragment set:html={icon('ChevronRight',14)}/>{p.group}<Fragment set:html={icon('ChevronRight',14)}/><span>{p.title}</span></div>
+<section class:list={{hero:home}}>
+{home&&<img src="/relay/stack.svg" width="320" height="218" alt=""/>}
+{p.lab==='gateway'&&<strong class="pill">Proposed architecture</strong>}
+<h1>{home?'Relay':p.title}</h1><p class="lead">{p.desc}</p>
+{home&&<div class="actions"><a class="primary" href="/relay/installation/">Get Started <Fragment set:html={icon('ArrowRight')}/></a><a href="/relay/commands/"><Fragment set:html={icon('Terminal')}/> Explore Commands</a><a href={repo}>View on GitHub <Fragment set:html={icon('ArrowUpRight',15)}/></a></div>}
+</section>
+<article set:html={body}/>
+{p.lab==='play'&&<script type="application/json" id="inventory" is:inline set:html={JSON.stringify(commands)}/>}
+{p.lab==='trace'&&<script type="application/json" id="functions" is:inline set:html={JSON.stringify(info).replaceAll('<','\\u003c')}/>}
+<footer><a href={edit}>Edit this page on GitHub ↗</a><div class="paging">{[i-1,i+1].map((n,j)=>pages[n]?<a href={href(pages[n].path)}><small>{j?'Next →':'← Previous'}</small>{pages[n].title}</a>:<span/>)}</div></footer>
+</main>
+{!wide&&<aside id="outline"><strong>On this page</strong>{heads.map(h=><a class={'level'+h.level} href={'#'+h.id}>{h.name}</a>)}<div set:html={tools}/></aside>}
+</div>
+<dialog aria-label="Search documentation"><div class="bar"><Fragment set:html={icon('Search')}/><input type="search" autofocus aria-label="Search docs" placeholder="Search documentation and commands"/><button id="dismiss">Esc</button></div><div id="results"></div></dialog>
+<script is:inline type="module" src="/relay/ui.js"></script>
+{p.lab==='play'&&<script is:inline src="/relay/wasm_exec.js" defer></script>}
+{p.lab&&p.lab!=='none'&&<script is:inline type="module" src={'/relay/'+p.lab+'.js'}></script>}
+</body></html>

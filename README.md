@@ -106,6 +106,10 @@ Relay is released under the [MIT License](LICENSE). See [Contributing](docs/CONT
 
 ## Documentation
 
+[Run the documentation locally](website/README.md) with the browser playground and architecture walkthroughs. These GitHub Pages links are expected paths pending deployment.
+
+[Home](https://prazpc.github.io/relay/) · [Quick Start](https://prazpc.github.io/relay/quick-start/) · [Command Reference](https://prazpc.github.io/relay/commands/) · [Architecture](https://prazpc.github.io/relay/architecture/) · [Playground](https://prazpc.github.io/relay/playground/) · [Vector Search](https://prazpc.github.io/relay/vectors/) · [Roadmap](https://prazpc.github.io/relay/roadmap/) · [LLM Gateway proposal](https://prazpc.github.io/relay/roadmap/llm-gateway/)
+
 - [Implementation status](docs/IMPLEMENTATION_STATUS.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Architecture](docs/ARCHITECTURE.md)

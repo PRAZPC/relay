@@ -1,0 +1,30 @@
+{
+  "name": "relay-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/prepare.mjs",
+    "dev": "npm run generate && astro dev",
+    "build": "npm run generate && astro build && npm run links",
+    "preview": "astro preview",
+    "check": "tsc --noEmit",
+    "lint": "biome lint src public scripts tests --diagnostic-level=warn",
+    "links": "node scripts/validate.mjs",
+    "docs:validate": "npm run build && npm run check && npm run lint && npm test",
+    "test": "node --test tests/labs.test.mjs",
+    "browser": "node tests/browser.mjs",
+    "native": "node tests/native.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@fontsource-variable/inter": "^6.0.0",
+    "@types/node": "^24.19.5",
+    "astro": "^7.5.3",
+    "lucide": "^1.96.0",
+    "marked": "^18.4.4",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "shiki": "^4.8.2",
+    "typescript": "^5.9.3"
+  }
+}

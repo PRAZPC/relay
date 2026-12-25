@@ -1,0 +1,35 @@
+{
+  "files": {
+    "includes": [
+      "src/**",
+      "public/**",
+      "scripts/**",
+      "tests/**",
+      "!!public/wasm_exec.js",
+      "!!public/relay.wasm",
+      "!!src/generated.json"
+    ]
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off",
+            "noUnusedImports": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["**/*.css"],
+      "linter": {
+        "rules": {
+          "style": { "noDescendingSpecificity": "off" },
+          "complexity": { "noImportantStyles": "off" }
+        }
+      }
+    }
+  ]
+}
